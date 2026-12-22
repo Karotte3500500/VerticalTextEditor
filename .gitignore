@@ -452,3 +452,23 @@ $RECYCLE.BIN/
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+
+# Local environment and development tools
+.env
+.env.*
+!.env.example
+.venv/
+.npm/
+
+# Playwright reports
+playwright-report/
+blob-report/
+
+# Android and iOS signing credentials and packages
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
