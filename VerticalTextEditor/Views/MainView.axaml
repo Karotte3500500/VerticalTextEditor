@@ -1,0 +1,10 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="VerticalTextEditor.Views.MainView">
+  <Grid RowDefinitions="*,Auto">
+    <TextBlock Text="エディタを起動しています。WebView の依存関係をご確認ください。" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
+    <NativeWebView x:Name="Web" />
+    <TextBlock x:Name="StartupError" Grid.Row="1" IsVisible="False" Margin="16" TextWrapping="Wrap"
+               Text="エディタとの通信が始まりません。Android System WebView の更新を確認し、綴りを再起動してください。"/>
+  </Grid>
+</UserControl>

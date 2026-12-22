@@ -1,0 +1,7 @@
+﻿<Solution>
+  <Project Path="VerticalTextEditor.Android/VerticalTextEditor.Android.csproj">
+    <Deploy />
+  </Project>
+  <Project Path="VerticalTextEditor.Desktop/VerticalTextEditor.Desktop.csproj" />
+  <Project Path="VerticalTextEditor/VerticalTextEditor.csproj" />
+</Solution>

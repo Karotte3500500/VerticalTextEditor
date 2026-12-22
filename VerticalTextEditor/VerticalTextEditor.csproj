@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+  <ItemGroup>
+    <EditorAsset Include="Editor/**/*;../build.mjs;../package-lock.json" />
+    <EmbeddedResource Include="$(BaseIntermediateOutputPath)Editor.html" LogicalName="Editor.html" />
+  </ItemGroup>
+  <Target Name="BundleEditor" BeforeTargets="PrepareForBuild"
+          Inputs="@(EditorAsset)" Outputs="$(BaseIntermediateOutputPath)Editor.html">
+    <Exec Command="node ../build.mjs &quot;$(BaseIntermediateOutputPath)Editor.html&quot;" />
+  </Target>
+</Project>
