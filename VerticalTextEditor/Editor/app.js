@@ -6,14 +6,17 @@ import { undo, redo } from 'prosemirror-history'
 import { annotationRange, decorate, matches, parse, schema } from './model.js'
 import { $, button, call, dialog, element, icon, label, notify } from './ui.js'
 import { Tab } from './document.js'
-import { measure } from './pages.js'
+import { measure, positionPage } from './pages.js'
+import { fitScale, formats, pageLayout, paperBox, readerDefaults, validRatio } from './layout.js'
 
-const small = () => window.matchMedia('(max-width:760px)').matches
+const compact = window.matchMedia('(max-width:760px)')
+const small = () => compact.matches
 const leaf = (path) => path.slice(path.lastIndexOf('/') + 1)
 const parent = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 const join = (path, name) => (path ? path + '/' + name : name)
 const under = (file, path) => file === path || file.startsWith(path + '/')
 const defaults = {
+  ...readerDefaults,
   theme: 'light',
   vertical: true,
   chars: 40,
@@ -35,7 +38,8 @@ let tabs = [],
   selectedDir = ''
 let expanded = new Set(),
   folders = new Map()
-let pageCuts = [0, 0],
+let paper,
+  pageCuts = [0, 0],
   renderId = 0,
   countTimer
 const byPath = (path) => tabs.find((t) => t.path === path)
@@ -121,16 +125,31 @@ function applyLayout() {
   if (reading && current) paginate()
 }
 
-function showPage(number) {
-  if (!current) return
-  const index = (current.page = Math.max(0, Math.min(pageCuts.length - 2, number)))
-  const size = pageCuts[index + 1] - pageCuts[index]
-  const vertical = settings.vertical
+compact.addEventListener('change', () => {
+  if (reading && small()) $('sidebar').hidden = true
+})
+
+// Resize only the finished page, including when the sidebar opens or closes.
+let readerArea
+new ResizeObserver(([entry]) => {
+  readerArea = entry.contentRect
+  fitPage()
+}).observe($('reader'))
+
+function fitPage() {
+  if (!reading || !paper || !readerArea?.width || !readerArea.height) return
+  const scale = fitScale(paper, readerArea.width, readerArea.height)
   const page = $('page').style
-  page.width = vertical ? size + 'px' : 'var(--measure)'
-  page.height = vertical ? 'var(--measure)' : size + 'px'
-  $('book').style.transform = (vertical ? 'translateX(' : 'translateY(-') + pageCuts[index] + 'px)'
-  $('reader').scrollTo(0, 0)
+  page.width = paper.width * scale + 'px'
+  page.height = paper.height * scale + 'px'
+  $('pageText').style.transform = 'scale(' + scale + ')'
+  page.visibility = 'visible'
+}
+
+function showPage(number) {
+  if (!current || !paper) return
+  const index = (current.page = Math.max(0, Math.min(pageCuts.length - 2, number)))
+  positionPage($('pageText'), $('book'), paper, pageCuts, index, settings.vertical)
   $('pageNo').textContent = index + 1 + ' / ' + (pageCuts.length - 1)
   $('previous').disabled = index === 0
   $('next').disabled = index === pageCuts.length - 2
@@ -140,21 +159,25 @@ async function paginate() {
   const id = ++renderId
   const cancelled = () => id !== renderId || !current || !reading
   const book = $('book')
+  const layout = pageLayout(settings)
+  paper = null
+  $('page').style.visibility = 'hidden'
+  $('pageText').style.transform = 'none'
+  book.style.transform = 'none'
+  book.style.setProperty('--size', layout.size + 'px')
+  book.style.setProperty('--measure', layout.measure + 'px')
+  book.style.setProperty('--leading', layout.leading + 'px')
   $('pageNo').textContent = '組版中…'
   $('previous').disabled = $('next').disabled = true
   book.replaceChildren(DOMSerializer.fromSchema(schema).serializeFragment(current.state.doc.content))
   await document.fonts.ready
   if (cancelled()) return
-  const cuts = await measure(
-    book,
-    settings.vertical,
-    Math.round(settings.size * settings.spacing),
-    settings.lines,
-    cancelled,
-  )
+  const cuts = await measure(book, layout.vertical, layout.leading, layout.lines, cancelled)
   if (!cancelled()) {
     pageCuts = cuts
+    paper = paperBox(layout, cuts)
     showPage(current.page)
+    fitPage()
   }
 }
 
@@ -605,7 +628,31 @@ async function annotate(kind) {
   view.focus()
 }
 
+function configurePaper({ pageFormat, ratioWidth, ratioHeight, size }) {
+  pageFormat.closest('label').before(element('h3', '閲覧モード'))
+  size.closest('label').before(element('h3', '編集モード'))
+  const ratio = element('div', '', 'ratio')
+  const width = ratioWidth.closest('label')
+  const height = ratioHeight.closest('label')
+  width.before(ratio)
+  ratio.append(width, '：', height)
+
+  function update() {
+    const custom = pageFormat.value === 'custom'
+    ratio.hidden = ratioWidth.disabled = ratioHeight.disabled = !custom
+    ratioWidth.setCustomValidity('')
+    ratioHeight.setCustomValidity('')
+    if (custom && !validRatio(ratioWidth.valueAsNumber, ratioHeight.valueAsNumber)) {
+      const invalid = ratioWidth.valueAsNumber > 0 ? ratioHeight : ratioWidth
+      invalid.setCustomValidity('横幅と高さには比率を計算できる正の数を入力してください。')
+    }
+  }
+  pageFormat.onchange = ratioWidth.oninput = ratioHeight.oninput = update
+  update()
+}
+
 async function preferences() {
+  const ratio = { type: 'number', step: 'any', required: true }
   const number = (min, max, step = 1) => ({ type: 'number', min, max, step, required: true })
   const result = await dialog(
     '組版と保存',
@@ -625,11 +672,25 @@ async function preferences() {
       ['chars', '一行の字数', settings.chars, number(5, 200)],
       ['lines', '一頁の行数', settings.lines, number(1, 100)],
       ['font', 'フォント', settings.font, { placeholder: '明朝（自動）' }],
+      [
+        'pageFormat',
+        'ページの判型',
+        settings.pageFormat,
+        {
+          items: [
+            ...formats.map(([key, label, width, height]) => [key, label + '  ' + width + '：' + height]),
+            ['custom', 'カスタム'],
+          ],
+        },
+      ],
+      ['ratioWidth', '横幅', settings.ratioWidth, ratio],
+      ['ratioHeight', '高さ', settings.ratioHeight, ratio],
       ['size', '文字サイズ (px)', settings.size, number(10, 64)],
       ['spacing', '行の高さ（倍）', settings.spacing, number(1.5, 4, 0.05)],
       ['autosave', '自動保存（入力停止後 2.2 秒）', settings.autosave, { type: 'checkbox' }],
     ],
     [['apply', '適用', 'primary']],
+    configurePaper,
   )
   if (!result) return
   delete result.action
@@ -766,6 +827,10 @@ window.startEditor = async () => {
   const result = await call('init')
   document.body.classList.toggle('webkitgtk', !!result.linux)
   if (result.settings) Object.assign(settings, JSON.parse(result.settings))
+  if (!formats.some(([key]) => key === settings.pageFormat) && settings.pageFormat !== 'custom')
+    settings.pageFormat = readerDefaults.pageFormat
+  if (!validRatio(settings.ratioWidth, settings.ratioHeight))
+    Object.assign(settings, readerDefaults)
   if (result.error) notify(result.error)
   applyLayout()
   if (result.root) await transact(() => loadRoot(result.root))

@@ -56,7 +56,7 @@ export function button(text, action, cls) {
   return el
 }
 
-export function dialog(title, fields, choices) {
+export function dialog(title, fields, choices, configure) {
   const form = $('dialogForm'),
     modal = $('dialog')
   if (modal.open) return Promise.resolve(null)
@@ -83,6 +83,7 @@ export function dialog(title, fields, choices) {
     row.append(input)
     $('fields').append(row)
   }
+  configure?.(inputs)
   const cancel = button('キャンセル', () => modal.close(''))
   $('actions').append(cancel)
   for (const [key, name, cls] of choices) {
@@ -103,13 +104,15 @@ export function dialog(title, fields, choices) {
     modal.onclose = () => {
       if (!modal.returnValue) return resolve(null)
       const result = { action: modal.returnValue }
-      for (const [key, input] of Object.entries(inputs))
+      for (const [key, input] of Object.entries(inputs)) {
+        if (input.disabled) continue
         result[key] =
           input.type === 'checkbox'
             ? input.checked
             : input.type === 'number'
               ? input.valueAsNumber
               : input.value
+      }
       resolve(result)
     }
   })

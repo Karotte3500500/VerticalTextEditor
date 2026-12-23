@@ -329,16 +329,14 @@ h1 {
   color: var(--muted);
   margin: 12px 0 24px;
 }
-#scroll,
-#reader {
+#scroll {
   position: absolute;
   inset: 0;
   overflow: auto;
   padding: 24px 32px;
   scroll-padding: 22px;
 }
-.vertical #scroll,
-.vertical #reader {
+.vertical #scroll {
   direction: rtl;
 }
 .paper {
@@ -393,24 +391,33 @@ rt {
   -webkit-text-combine: horizontal;
 }
 #reader {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: clamp(8px, 1.5vmin, 20px);
+  overflow: hidden;
   background: var(--desk);
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
 }
 #page {
   position: relative;
   overflow: hidden;
-  margin: auto;
   background: var(--paper);
   box-shadow: 0 1px 8px #2e382814;
 }
-#book {
+#pageText {
   position: absolute;
   top: 0;
   left: 0;
-  margin: 0;
+  overflow: hidden;
+  transform-origin: top left;
 }
-.vertical #book {
-  left: auto;
-  right: 0;
+#book {
+  position: absolute;
+  margin: 0;
 }
 nav {
   justify-content: center;
@@ -456,6 +463,19 @@ h2 {
   display: grid;
   gap: 12px;
   overflow-wrap: anywhere;
+}
+#fields h3 {
+  margin: 4px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--green);
+}
+#fields .ratio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
 }
 #fields label {
   display: flex;
@@ -527,12 +547,17 @@ h2 {
   #tools i {
     margin: 0;
   }
-  #scroll,
-  #reader {
+  #scroll {
     padding: 16px;
   }
   input {
     font-size: 16px;
+  }
+  dialog {
+    padding: 16px;
+  }
+  #fields {
+    gap: 9px;
   }
   #filename {
     width: 0;
