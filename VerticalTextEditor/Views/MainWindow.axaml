@@ -5,7 +5,7 @@
         xmlns:views="using:VerticalTextEditor.Views"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="VerticalTextEditor.Views.MainWindow"
-        Icon="/Assets/avalonia-logo.ico"
+        Icon="/Assets/Icon.png"
         Width="1200" Height="820" MinWidth="360" MinHeight="350" Title="綴り">
         <views:MainView x:Name="Editor" />
 </Window>

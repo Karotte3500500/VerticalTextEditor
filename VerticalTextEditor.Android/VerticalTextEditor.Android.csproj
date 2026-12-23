@@ -17,8 +17,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AndroidResource Include="Icon.png">
-      <Link>Resources\drawable\Icon.png</Link>
+    <AndroidResource Include="..\VerticalTextEditor\Assets\Icon.png">
+      <Link>Resources\drawable-nodpi\icon_artwork.png</Link>
     </AndroidResource>
   </ItemGroup>
 
