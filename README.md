@@ -15,6 +15,19 @@ dotnet run --project VerticalTextEditor.Desktop
 
 Android 端末で試すには、[Android 版のビルド手順](docs/development.md#android)に沿って APK をインストールしてください。Windows 版と Android 版は[実機での動作が未確認](docs/testing.md#これまでの確認結果)です。
 
+## 実行ファイルを作る
+
+Zorin OS で[ビルド環境](docs/development.md#ビルド)を準備し、リポジトリのルートで必要なコマンドを一つ実行します。
+
+```sh
+./build.sh linux     # Linux x64 版と ZIP
+./build.sh windows   # Windows x64 版と ZIP
+./build.sh android   # デバッグ署名付き APK
+./build.sh all       # 上記のすべて
+```
+
+テスト後に `artifacts/build/` へ出力します。Linux 版は `./artifacts/build/linux-x64/VerticalTextEditor.Desktop` で起動できます。
+
 ## 最初の原稿を書く
 
 1. 「開く」で原稿用のフォルダーを選びます。

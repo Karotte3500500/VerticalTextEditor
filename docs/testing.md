@@ -5,6 +5,14 @@
 [開発環境](development.md#ビルド)を準備し、リポジトリのルートで実行します。
 
 ```sh
+./build.sh test
+```
+
+Brave、Chromium、Google Chrome を自動検出します。見つからない場合は警告を出し、ブラウザーテストだけを省略します。`CHROME=/path/to/browser ./build.sh test` で実行ファイルを指定することもできます。
+
+個別に実行する場合は、初回に `npm ci` で依存関係を準備してください。
+
+```sh
 npm test
 dotnet run --project tests/StorageTests.csproj
 npm run build

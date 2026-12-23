@@ -6,13 +6,11 @@
 
 | 環境 | ビルド済みのアプリの起動例 | 必要なもの |
 | --- | --- | --- |
-| Zorin OS x64 | `./artifacts/linux-x64/VerticalTextEditor.Desktop` | .NET 10、GTK 3、WebKitGTK 4.1、libsoup 3、日本語フォント |
-| Windows x64 | `artifacts\win-x64\VerticalTextEditor.Desktop.exe` | .NET 10、[Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
-| Android | 端末に `VerticalTextEditor.Android/bin/Debug/net10.0-android/*-Signed.apk`（ARM64 / x86_64、デバッグ署名）をインストールして「綴り」を起動 | API 24 以上、更新済みの Android System WebView、日本語 IME、フォルダー選択に対応したストレージ |
+| Zorin OS x64 | `./artifacts/build/linux-x64/VerticalTextEditor.Desktop` | .NET 10、GTK 3、WebKitGTK 4.1、libsoup 3、日本語フォント |
+| Windows x64 | ZIP を展開し、`win-x64\VerticalTextEditor.Desktop.exe` を起動 | .NET 10、[Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
+| Android | `artifacts/build/VerticalTextEditor-debug.apk`（ARM64 / x86_64、デバッグ署名）をインストールして「綴り」を起動 | API 24 以上、更新済みの Android System WebView、日本語 IME、フォルダー選択に対応したストレージ |
 
-Windows 版の ZIP（`artifacts/VerticalTextEditor-win-x64.zip`）がある場合は、展開してから起動します。
-
-Android のデバッグ用 APK（`artifacts/VerticalTextEditor-debug.apk` など）は、ビルド環境によって署名が異なる場合があります。アプリをアンインストールすると復旧データも消えるため、先に原稿を保存してください。
+Android のデバッグ署名はビルド環境によって異なります。インストール済みのアプリと署名が違うと上書き更新できません。**アンインストールすると復旧データも消えるため、先に原稿をファイルに保存してください。**
 
 Zorin OS 18.2 で使用したパッケージは次のコマンドで導入できます。既に導入済みなら不要です。
 
@@ -26,15 +24,33 @@ sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 libsoup-3.0-0 fonts-noto-cjk
 
 開発には .NET SDK 10.0.404（同じ系列の後続パッチを許可）と Node.js 24.15.0 を使用しました。SDK の指定は [global.json](../global.json)、Avalonia などの依存関係は [Directory.Packages.props](../Directory.Packages.props) と [package-lock.json](../package-lock.json) を参照してください。依存物の初回取得には接続が必要です。
 
-リポジトリのルートで、各プラットフォーム共通の依存関係をインストールします。
+Zorin OS の Bash から [build.sh](../build.sh) を実行します。デスクトップ版には `zip` と `unzip`（未導入なら `sudo apt install zip unzip`）、Android 版には[追加のツール](#android)が必要です。
 
 ```sh
-npm ci
+./build.sh linux
+./build.sh windows
+./build.sh android
+./build.sh all                 # 全対象をまとめて生成
+./build.sh test                # テストのみ
+./build.sh linux --skip-tests  # テストを省いて生成
 ```
+
+必要に応じて `npm ci` で依存関係を揃え、エディターの HTML を生成し、[自動テスト](testing.md#自動テスト)を実行します。`all` でもテストは一度です。デスクトップ版は Release で発行して ZIP の整合性を確認し、Android 版は Debug でビルドして APK の署名を検証します。
+
+出力先は `artifacts/build/` です。再実行すると対象のフォルダーとファイルを置き換えます。残したい成果物は別の場所にコピーしてください。
+
+| 対象 | 出力 |
+| --- | --- |
+| `linux` | `linux-x64/` と `VerticalTextEditor-linux-x64.zip` |
+| `windows` | `win-x64/` と `VerticalTextEditor-win-x64.zip` |
+| `android` | `VerticalTextEditor-debug.apk` |
 
 ### デスクトップ
 
+スクリプトを使わずにソースから起動する場合は、リポジトリのルートで実行します。
+
 ```sh
+npm ci
 dotnet run --project VerticalTextEditor.Desktop
 ```
 
@@ -47,10 +63,19 @@ dotnet publish VerticalTextEditor.Desktop -r win-x64 --self-contained false -o a
 
 ### Android
 
-Android 版は .NET Android ワークロード 36.1.2、Android SDK Platform 36、Build Tools 36.0.0、JDK 17 を使用しました。[.NET for Android の依存関係](https://learn.microsoft.com/dotnet/android/getting-started/installation/dependencies)に沿って SDK と JDK を導入してください。次は Bash での実行例です。SDK の導入済みパスを `ANDROID_HOME`、JDK のパスを `JAVA_HOME` に設定します。
+Android 版には .NET Android ワークロード（未導入なら `dotnet workload install android`）、Android SDK Platform 36、Build Tools 36.0.0、JDK 17 を用意します。[.NET for Android の依存関係](https://learn.microsoft.com/dotnet/android/getting-started/installation/dependencies)に沿って SDK と JDK を導入してください。
+
+`build.sh` は SDK の場所に `ANDROID_HOME`、次に `ANDROID_SDK_ROOT` を使います。どちらも未設定なら `~/Android/Sdk`、`~/android-sdk` の順に探します。JDK は `JAVA_HOME`、`~/jdk`、PATH 上の `javac` の順に探します。端末へのインストールには Android SDK Platform-Tools の `adb` を使えます。
 
 ```sh
-dotnet workload install android
+./build.sh android
+adb install -r artifacts/build/VerticalTextEditor-debug.apk
+```
+
+手動でビルドする場合は、SDK と JDK のパスをそれぞれ `ANDROID_HOME` と `JAVA_HOME` に設定して実行します。
+
+```sh
+npm ci
 dotnet build VerticalTextEditor.Android -c Debug \
   -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
 adb install -r VerticalTextEditor.Android/bin/Debug/net10.0-android/*-Signed.apk
