@@ -14,8 +14,9 @@ export function pageBounds(centers, leading, lines, extent) {
 }
 
 export async function measure(book, vertical, leading, lines, cancelled) {
-  const bounds = book.getBoundingClientRect()
+  let bounds = book.getBoundingClientRect()
   const centers = []
+  const readings = []
   function add(rect) {
     centers.push(
       vertical ? bounds.right - (rect.left + rect.right) / 2 : (rect.top + rect.bottom) / 2 - bounds.top,
@@ -27,14 +28,52 @@ export async function measure(book, vertical, leading, lines, cancelled) {
   let processed = 0
   while (walker.nextNode()) {
     const node = walker.currentNode
-    if (node.parentElement.closest('rt')) continue
-    range.selectNodeContents(node)
-    for (const rect of range.getClientRects()) add(rect)
+    const rt = node.parentElement.closest('rt')
+    if (rt) {
+      for (const rect of rt.getClientRects()) {
+        const start = vertical ? bounds.right - rect.right : rect.top - bounds.top
+        const end = vertical ? bounds.right - rect.left : rect.bottom - bounds.top
+        readings.push({ start, end })
+      }
+    } else {
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) add(rect)
+    }
     if (++processed % 500 === 0) {
       await new Promise(requestAnimationFrame)
       if (cancelled()) return
+      // Resizing can move the page between batches without changing its layout.
+      bounds = book.getBoundingClientRect()
     }
   }
   centers.sort((a, b) => a - b)
-  return pageBounds(centers, leading, lines, vertical ? bounds.width : bounds.height)
+  const cuts = pageBounds(centers, leading, lines, vertical ? bounds.width : bounds.height)
+  // Ruby sits above (or to the right of) its base and can extend beyond
+  // the midpoint between body lines. Keep the whole reading on the next page.
+  readings.sort((a, b) => a.start - b.start)
+  let i = 0
+  for (const { start, end } of readings) {
+    while (i < cuts.length - 1 && cuts[i] < start) i++
+    if (i < cuts.length - 1 && cuts[i] < end) cuts[i] = start
+  }
+  return cuts
+}
+
+export function positionPage(viewport, book, paper, pageCuts, index, vertical) {
+  const gutterOnRight = vertical === (index % 2 === 0)
+  const left = gutterOnRight ? paper.side : paper.width - paper.side - paper.textWidth
+  const text = viewport.style
+  text.width = paper.width + 'px'
+  text.height = paper.height + 'px'
+  const start = pageCuts[index]
+  const span = pageCuts[index + 1] - start
+  // Clip across lines only, leaving room for hanging punctuation along the line.
+  const right = paper.width - left - paper.textWidth
+  text.clipPath = vertical
+    ? `inset(0 ${right}px 0 ${paper.width - right - span}px)`
+    : `inset(${paper.top}px 0 ${paper.height - paper.top - span}px 0)`
+  book.style.top = paper.top + 'px'
+  book.style.left = vertical ? 'auto' : left + 'px'
+  book.style.right = vertical ? right + 'px' : 'auto'
+  book.style.transform = vertical ? `translateX(${start}px)` : `translateY(${-start}px)`
 }
