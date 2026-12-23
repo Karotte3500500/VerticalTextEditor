@@ -1,0 +1,89 @@
+# 開発とビルド
+
+## 実行環境
+
+`artifacts/` はビルド成果物の出力先で、リポジトリには含まれません。デスクトップ版を別の環境にコピーするときは、実行ファイルと同じディレクトリの DLL なども一緒に配置してください。
+
+| 環境 | ビルド済みのアプリの起動例 | 必要なもの |
+| --- | --- | --- |
+| Zorin OS x64 | `./artifacts/linux-x64/VerticalTextEditor.Desktop` | .NET 10、GTK 3、WebKitGTK 4.1、libsoup 3、日本語フォント |
+| Windows x64 | `artifacts\win-x64\VerticalTextEditor.Desktop.exe` | .NET 10、[Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
+| Android | 端末に `VerticalTextEditor.Android/bin/Debug/net10.0-android/*-Signed.apk`（ARM64 / x86_64、デバッグ署名）をインストールして「綴り」を起動 | API 24 以上、更新済みの Android System WebView、日本語 IME、フォルダー選択に対応したストレージ |
+
+Windows 版の ZIP（`artifacts/VerticalTextEditor-win-x64.zip`）がある場合は、展開してから起動します。
+
+Android のデバッグ用 APK（`artifacts/VerticalTextEditor-debug.apk` など）は、ビルド環境によって署名が異なる場合があります。アプリをアンインストールすると復旧データも消えるため、先に原稿を保存してください。
+
+Zorin OS 18.2 で使用したパッケージは次のコマンドで導入できます。既に導入済みなら不要です。
+
+```sh
+sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 libsoup-3.0-0 fonts-noto-cjk
+```
+
+[NativeWebView のプラットフォーム別の説明](https://docs.avaloniaui.net/controls/web/nativewebview)にある通り、Linux では WPE があればそちらが優先されます。この環境では WebKitGTK 4.1 を使用しました。実機未検証の環境では、まずテスト用の原稿で[実機確認の手順](testing.md#実機確認の手順)を試してください。
+
+## ビルド
+
+開発には .NET SDK 10.0.404（同じ系列の後続パッチを許可）と Node.js 24.15.0 を使用しました。SDK の指定は [global.json](../global.json)、Avalonia などの依存関係は [Directory.Packages.props](../Directory.Packages.props) と [package-lock.json](../package-lock.json) を参照してください。依存物の初回取得には接続が必要です。
+
+リポジトリのルートで、各プラットフォーム共通の依存関係をインストールします。
+
+```sh
+npm ci
+```
+
+### デスクトップ
+
+```sh
+dotnet run --project VerticalTextEditor.Desktop
+```
+
+デスクトップ版だけなら Android ワークロードは不要です。発行する場合は次のコマンドを使用します。
+
+```sh
+dotnet publish VerticalTextEditor.Desktop -r linux-x64 --self-contained false -o artifacts/linux-x64
+dotnet publish VerticalTextEditor.Desktop -r win-x64 --self-contained false -o artifacts/win-x64
+```
+
+### Android
+
+Android 版は .NET Android ワークロード 36.1.2、Android SDK Platform 36、Build Tools 36.0.0、JDK 17 を使用しました。[.NET for Android の依存関係](https://learn.microsoft.com/dotnet/android/getting-started/installation/dependencies)に沿って SDK と JDK を導入してください。次は Bash での実行例です。SDK の導入済みパスを `ANDROID_HOME`、JDK のパスを `JAVA_HOME` に設定します。
+
+```sh
+dotnet workload install android
+dotnet build VerticalTextEditor.Android -c Debug \
+  -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+adb install -r VerticalTextEditor.Android/bin/Debug/net10.0-android/*-Signed.apk
+```
+
+メモリの少ない環境で Android の DEX 生成が中断される場合は、次の設定を試せます。
+
+```sh
+JAVA_TOOL_OPTIONS='-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2 -XX:+UseSerialGC' \
+  dotnet build VerticalTextEditor.Android -m:1 -p:JavaMaximumHeapSize=768M \
+  -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+```
+
+## 構成
+
+`VerticalTextEditor.slnx` は共通、デスクトップ、Android の 3 プロジェクトを対象にしています。元の Browser / iOS テンプレートはソリューションから外しました。
+
+- `VerticalTextEditor/Editor` に編集モデル、ページ計測、操作画面があります。ProseMirror の段落とマークを使い、タブごとに選択範囲と履歴を保持します。ページ境界は実際の文字の描画位置と空段落の位置から計算します。長いルビ、禁則、半角文字などで一行の文字数は変わります。
+- `build.mjs` が JavaScript、依存ライブラリ、CSS を一つの HTML にまとめます。MSBuild がアセンブリへ埋め込むため、実行時に Node.js や CDN は使いません。
+- `VerticalTextEditor/Views/MainView.axaml.cs` が NativeWebView の初期化とメッセージの処理を行います。原稿はテキストとして受け渡し、ワークスペースの HTML やスクリプトを読み込みません。
+- `VerticalTextEditor/Storage` に共通のファイル操作、ローカルファイル処理、設定と復旧データの処理があります。Android は [StorageProvider](https://docs.avaloniaui.net/docs/services/storage/storage-provider) と [ブックマーク](https://docs.avaloniaui.net/docs/services/storage/bookmarks) で選択したツリーに `DocumentsContract` でアクセスします。権限が失効した場合は再選択してください。改名・移動はプロバイダーによって拒否される場合があります。
+
+## 執筆操作の実装方針
+
+| 課題 | 方針 |
+| --- | --- |
+| I-01 日本語入力 | Linux で Fcitx の同期処理をアプリのプロセス内だけで有効にします。既存の環境変数は優先します。変換中はアプリ独自の矢印処理と自動保存を停止します。ルビ内への直接入力に問題がある場合は「ルビ」ダイアログの親文字欄で修正できます。 |
+| I-02 余白 | `caret.js` でクリックした位置と段落の表示範囲を比較し、ProseMirror の選択位置を更新します。ドラッグや複数クリックはブラウザーに任せます。 |
+| I-03 縦組み | Linux の編集・閲覧両方に縦書きの約物と小書き仮名のフォントを同梱しています。該当字形は選択した本文フォントにかかわらず共通です。横書き、縦中横、保存文字列は変換しません。 |
+| I-04 カーソル | 上下は書記素単位、左右は表示された行単位で移動します。隣の行の候補は DOM Range で計測し、短い行や空行を通過しても元の高さを目標にします。読み仮名は位置の計算から除きます。 |
+| I-05・06 配色 | CSS 変数をアプリ内で共有し、テーマを組版設定とともに保存します。OS のタイトルバーやフォルダー選択画面は OS の設定に従います。 |
+| I-07 他 OS | 共通の操作と OS 固有の対策を分け、[実機確認の手順](testing.md#実機確認の手順)で確認します。 |
+
+Linux の WebKitGTK で CSS の縦書きを指定しても、長音や句読点に横書き用字形が使われる現象を再現しました。`vertical.woff` は Noto Serif CJK JP の一部を縦書き用に加工したものです。[ライセンス](../VerticalTextEditor/Editor/OFL.txt)を同梱しています。生成スクリプトは `tools/vertical-font.py` です。通常のビルドでは生成済みのファイルを使用します。
+
+テストの実行方法とこれまでの確認結果は[テストと動作確認](testing.md)を参照してください。
