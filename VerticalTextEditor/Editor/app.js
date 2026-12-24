@@ -19,7 +19,7 @@ const join = (path, name) => (path ? path + '/' + name : name)
 const under = (file, path) => file === path || file.startsWith(path + '/')
 const defaults = {
   ...readerDefaults,
-  theme: 'light',
+  theme: 'beige',
   vertical: true,
   chars: 40,
   lines: 16,
