@@ -104,7 +104,7 @@ JAVA_TOOL_OPTIONS='-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2 -XX:+UseSe
 | --- | --- |
 | I-01 日本語入力 | Linux で Fcitx の同期処理をアプリのプロセス内だけで有効にします。既存の環境変数は優先します。変換中はアプリ独自の矢印処理と自動保存を停止します。ルビ内への直接入力に問題がある場合は「ルビ」ダイアログの親文字欄で修正できます。 |
 | I-02 余白 | `caret.js` でクリックした位置と段落の表示範囲を比較し、ProseMirror の選択位置を更新します。ドラッグや複数クリックはブラウザーに任せます。 |
-| I-03 縦組み | Linux の編集・閲覧両方に縦書きの約物と小書き仮名のフォントを同梱しています。該当字形は選択した本文フォントにかかわらず共通です。横書き、縦中横、保存文字列は変換しません。 |
+| I-03 縦組み | Linux の縦書きでは約物と小書き仮名に補助フォントを使います。ダッシュと三点リーダーには全環境で書字方向に合った字形を適用します。縦中横と保存文字列は変換しません。 |
 | I-04 カーソル | 上下は書記素単位、左右は表示された行単位で移動します。隣の行の候補は DOM Range で計測し、短い行や空行を通過しても元の高さを目標にします。読み仮名は位置の計算から除きます。 |
 | I-05・06 配色 | CSS 変数をアプリ内で共有し、テーマを組版設定とともに保存します。OS のタイトルバーやフォルダー選択画面は OS の設定に従います。 |
 | I-07 他 OS | 共通の操作と OS 固有の対策を分け、[実機確認の手順](testing.md#実機確認の手順)で確認します。 |
@@ -113,7 +113,13 @@ JAVA_TOOL_OPTIONS='-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2 -XX:+UseSe
 
 ## 縦書き補助フォントの再生成
 
-Linux の WebKitGTK で長音や句読点に横書き用字形が使われる問題を補うため、Noto Serif CJK JP の一部を加工した `TsuzuriVertical` を同梱しています。通常のビルドでは `build.mjs` が生成済みの [vertical.woff](../VerticalTextEditor/Editor/vertical.woff) と [OFL.txt](../VerticalTextEditor/Editor/OFL.txt) を読み込みます。以下の手順はフォントを更新するときだけ必要です。
+通常のビルドでは `build.mjs` が Noto Serif CJK JP から生成した次のフォントと [OFL.txt](../VerticalTextEditor/Editor/OFL.txt) を HTML に埋め込みます。以下の再生成手順はフォントを更新するときだけ必要です。
+
+| ファイル | フォント名 | 対象 |
+| --- | --- | --- |
+| `vertical.woff` | TsuzuriVertical | Linux の縦書きで使う長音、句読点、括弧、小書き仮名など |
+| `symbols.woff` | TsuzuriSymbols | 全環境の横書きで使う `―`、`—`、`…` |
+| `symbols-vertical.woff` | TsuzuriUpright | 全環境の縦書きで使う同じ3文字 |
 
 Linux x64 で .NET 10 SDK と `fonts-noto-cjk` を用意します。[生成ツール](../tools/VerticalFontGenerator) は初回実行時に HarfBuzzSharp と Linux 用のネイティブライブラリを NuGet から取得します。リポジトリのルートで実行してください。
 
@@ -123,10 +129,16 @@ dotnet run --project tools/VerticalFontGenerator -- \
   --input /usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc \
   --output /tmp/vertical.woff
 
-# 既定の入力ファイルから VerticalTextEditor/Editor/vertical.woff を更新する
+# 既定の入力ファイルから VerticalTextEditor/Editor/ 内の各フォントを更新する
 dotnet run --project tools/VerticalFontGenerator
+dotnet run --project tools/VerticalFontGenerator -- --symbols
+dotnet run --project tools/VerticalFontGenerator -- --vertical-symbols
 ```
 
 `--input` と `--output` は個別に省略できます。入力から PostScript 名が `NotoSerifCJKjp-Regular` のフェイスを選びます。前述の TTC のバージョン 2.002 で確認しました。入力を更新するときは、著作権とライセンスが同梱の OFL.txt と一致することも確認してください。
 
-対象文字と変換規則は [GlyphRules.cs](../tools/VerticalFontGenerator/GlyphRules.cs) にまとめています。縦書き用の字形には `vrt2` を適用します。WebKitGTK が回転する `―‥…⋯` は元の字形を使い、`—` には `―` と同じ字形を割り当てます。変更時は[補助フォントのテスト](testing.md#縦書き補助フォント)で表示を確認してください。
+対象文字と変換規則は [GlyphRules.cs](../tools/VerticalFontGenerator/GlyphRules.cs) にまとめています。Linux 用の補助フォントでは `vrt2` を適用し、WebKitGTK が回転する `‥⋯` は元の字形を使います。
+
+記号用の2書体では、ダッシュに全角の両端まで届く罫線の字形（横は `─`、縦は `│`）、三点リーダーに `…` と `︙` の字形を割り当てます。[symbols.js](../VerticalTextEditor/Editor/symbols.js) が編集時は ProseMirror の表示用装飾、閲覧時はページ計測前の HTML に同じクラスを付けます。縦書きは `text-orientation: upright` で自動回転を防ぎます。
+
+通常の画面表示では、ダッシュの文字送りとカーソル位置を保ったまま字形を透明にし、同じ行に続くダッシュ全体に背景で 1px の線を引きます。閲覧時にページを縮小する場合は、`fitPage()` で縮小率の逆数を線幅に掛け、表示上の太さを約 1px に保ちます。選択色を半透明にして、選択中も線が見えるようにします。強制カラー表示や印刷では記号用フォントの字形をそのまま使います。変更時は[ダッシュと三点リーダーのテスト](testing.md#ダッシュと三点リーダー9)で表示を確認してください。

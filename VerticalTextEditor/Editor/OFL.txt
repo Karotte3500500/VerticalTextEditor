@@ -1,4 +1,4 @@
-TsuzuriVertical, a modified subset of Noto Serif CJK JP
+TsuzuriVertical, TsuzuriSymbols and TsuzuriUpright, modified subsets of Noto Serif CJK JP
 © 2017-2023 Adobe (http://www.adobe.com/).
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

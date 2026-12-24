@@ -34,9 +34,9 @@ function tables(woff) {
 // Compare the actual mappings, independent of how format 4 segments are grouped.
 function mappings(cmap) {
   const bmp = cmap.subarray(cmap.readUInt32BE(8))
-  const variations = cmap.subarray(cmap.readUInt32BE(16))
+  const variations = cmap.readUInt16BE(14) === 5 ? cmap.subarray(cmap.readUInt32BE(16)) : null
   assert.equal(bmp.readUInt16BE(0), 4)
-  assert.equal(variations.readUInt16BE(0), 14)
+  if (variations) assert.equal(variations.readUInt16BE(0), 14)
   const count = bmp.readUInt16BE(6) / 2
   const glyphs = new Map()
   for (let i = 0; i < count - 1; i++) {
@@ -50,7 +50,7 @@ function mappings(cmap) {
       if (id) glyphs.set(String.fromCharCode(c), (id + delta) & 0xffff)
     }
   }
-  return { glyphs, variations: variations.subarray(0, variations.readUInt32BE(2)) }
+  return { glyphs, variations: variations?.subarray(0, variations.readUInt32BE(2)) }
 }
 
 function names(table) {
@@ -65,29 +65,51 @@ function names(table) {
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'vertical-font-'))
-try {
-  const output = join(dir, 'vertical.woff')
-  const project = ['run', '--project', 'tools/VerticalFontGenerator']
-  execFileSync('dotnet', [...project, '--', '--output', output], { stdio: 'inherit' })
+const project = ['run', '--project', 'tools/VerticalFontGenerator']
+function checkFont(file, name, ...args) {
+  const output = join(dir, file)
+  execFileSync('dotnet', [...project, '--', ...args, '--output', output], { stdio: 'inherit' })
   const generated = readFileSync(output)
   const font = tables(generated)
-  const reference = tables(readFileSync('VerticalTextEditor/Editor/vertical.woff'))
+  const reference = tables(readFileSync('VerticalTextEditor/Editor/' + file))
   const map = mappings(font.cmap)
   assert.deepEqual(map, mappings(reference.cmap))
-  assert.equal(map.glyphs.size, 60)
-  assert.equal(map.glyphs.get('―'), map.glyphs.get('—'))
-  assert.equal(font.maxp.readUInt16BE(4), 62)
+  if (name === 'TsuzuriVertical') {
+    assert.equal(map.glyphs.size, 57)
+    assert.ok(map.variations)
+    for (const c of '―—…') assert.ok(!map.glyphs.has(c))
+    assert.equal(font.maxp.readUInt16BE(4), 61)
+  } else {
+    assert.deepEqual([...map.glyphs.keys()], ['—', '―', '…'])
+    assert.equal(map.glyphs.get('―'), map.glyphs.get('—'))
+    assert.notEqual(map.glyphs.get('―'), map.glyphs.get('…'))
+    assert.equal(font.maxp.readUInt16BE(4), 3)
+    for (const axis of ['h', 'v']) {
+      const count = font[axis + 'hea'].readUInt16BE(34)
+      for (const id of map.glyphs.values()) {
+        const advance = font[axis + 'mtx'].readUInt16BE(4 * Math.min(id, count - 1))
+        assert.equal(advance, font.head.readUInt16BE(18))
+      }
+    }
+  }
   for (const tag of ['hmtx', 'vmtx', 'VORG']) assert.deepEqual(font[tag], reference[tag])
   for (const tag of ['GSUB', 'GPOS', 'GDEF', 'BASE']) assert.ok(!(tag in font))
   const info = names(font.name)
   assert.deepEqual(info, names(reference.name))
-  for (const id of [1, 3, 4, 6]) assert.equal(info[id], 'TsuzuriVertical')
+  for (const id of [1, 3, 4, 6]) assert.equal(info[id], name)
   assert.match(info[0], /Adobe/)
   assert.match(info[13], /SIL Open Font License/)
   assert.match(info[14], /OFL/)
   const cff = font['CFF ']
   const index = cff[2]
-  assert.equal(cff.toString('ascii', index + 5, index + 4 + cff[index + 4]), 'TsuzuriVertical')
+  assert.equal(cff.toString('ascii', index + 5, index + 4 + cff[index + 4]), name)
+  return { output, generated }
+}
+
+try {
+  const { output, generated } = checkFont('vertical.woff', 'TsuzuriVertical')
+  checkFont('symbols.woff', 'TsuzuriSymbols', '--symbols')
+  checkFont('symbols-vertical.woff', 'TsuzuriUpright', '--vertical-symbols')
 
   // The wrong input must not replace an existing output.
   assert.throws(

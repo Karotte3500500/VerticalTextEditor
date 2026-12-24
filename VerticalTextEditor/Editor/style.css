@@ -598,3 +598,45 @@ h2 {
 .webkitgtk.vertical .combine {
   font-family: var(--family);
 }
+@font-face {
+  font-family: TsuzuriSymbols;
+  src: url(data:font/woff;base64,SYMBOL_DATA) format('woff');
+  unicode-range: U+2014-2015, U+2026;
+}
+@font-face {
+  font-family: TsuzuriUpright;
+  src: url(data:font/woff;base64,UPRIGHT_DATA) format('woff');
+  unicode-range: U+2014-2015, U+2026;
+}
+.symbols {
+  font-family: TsuzuriSymbols, var(--family);
+}
+.vertical .symbols {
+  font-family: TsuzuriUpright, var(--family);
+  text-orientation: upright;
+}
+/* Keep glyph advances and caret stops, painting one stroke per line fragment. */
+@media screen and (forced-colors: none) {
+  .dash {
+    -webkit-text-fill-color: transparent;
+    background: linear-gradient(currentColor, currentColor) center calc(50% + 0.06em) no-repeat;
+    background-size: 100% var(--dash-thickness, 1px);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .vertical .dash {
+    background-position: center;
+    background-size: var(--dash-thickness, 1px) 100%;
+  }
+  /* WebKitGTK offsets upright glyphs from the center of the inline box. */
+  .webkitgtk.vertical .dash {
+    background-position: calc(50% + 0.06em) center;
+    position: relative;
+    top: 0.12em;
+  }
+  .dash::selection {
+    /* An opaque selection would cover the stroke. */
+    background: #399e884d;
+    background: color-mix(in srgb, var(--green) 32%, transparent);
+  }
+}

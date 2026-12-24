@@ -4,8 +4,6 @@ using static OpenTypeFont;
 
 internal static class FontMetadata
 {
-    const string Name = "TsuzuriVertical";
-
     public static Face SelectFace(Blob file)
     {
         for (int i = 0; i < file.FaceCount; i++)
@@ -32,11 +30,11 @@ internal static class FontMetadata
         return result;
     }
 
-    public static byte[] Rename(ReadOnlySpan<byte> table)
+    public static byte[] Rename(ReadOnlySpan<byte> table, string name)
     {
         var names = EnglishNames(table);
         int[] ids = [0, 1, 2, 3, 4, 5, 6, 13, 14];
-        foreach (int id in new[] { 1, 3, 4, 6 }) names[id] = Name;
+        foreach (int id in new[] { 1, 3, 4, 6 }) names[id] = name;
         if (ids.Any(id => string.IsNullOrWhiteSpace(names.GetValueOrDefault(id))))
             throw new InvalidDataException("著作権、ライセンスまたはフォント情報が不足しています。");
 
@@ -60,7 +58,7 @@ internal static class FontMetadata
         return result;
     }
 
-    public static void RenameCff(Span<byte> cff)
+    public static void RenameCff(Span<byte> cff, string name)
     {
         // CFF1 Name INDEX has one entry. Move the three following sequential
         // INDEXes together, leaving all DICT absolute offsets unchanged.
@@ -68,13 +66,13 @@ internal static class FontMetadata
         if (cff[0] != 1 || U16(cff, start) != 1 || cff[start + 2] != 1 || cff[start + 3] != 1)
             throw new InvalidDataException("未対応の CFF Name INDEX です。");
         int oldEnd = IndexEnd(cff, start);
-        int newEnd = start + 5 + Name.Length;
+        int newEnd = start + 5 + name.Length;
         if (newEnd > oldEnd) throw new InvalidDataException("CFF フォント名が長すぎます。");
         int topDictEnd = IndexEnd(cff, oldEnd);
         int stringsEnd = IndexEnd(cff, topDictEnd);
         int end = IndexEnd(cff, stringsEnd);
-        cff[start + 4] = checked((byte)(Name.Length + 1));
-        Encoding.ASCII.GetBytes(Name, cff[(start + 5)..]);
+        cff[start + 4] = checked((byte)(name.Length + 1));
+        Encoding.ASCII.GetBytes(name, cff[(start + 5)..]);
         cff[oldEnd..end].CopyTo(cff[newEnd..]);
         cff[(end - (oldEnd - newEnd))..end].Clear();
     }

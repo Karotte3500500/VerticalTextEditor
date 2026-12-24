@@ -75,6 +75,7 @@ run_tests() {
   node tests/browser.mjs
   node tests/interaction.mjs
   node tests/reader.mjs
+  node tests/symbols.mjs
 }
 
 publish_desktop() {
