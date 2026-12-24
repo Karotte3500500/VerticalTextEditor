@@ -29,14 +29,14 @@ const notices = await Promise.all(
   ),
 )
 notices.push((await read('OFL.txt')).replaceAll('--', '=='))
-const font = await readFile(dir + 'vertical.woff', 'base64')
+const styles = (await read('style.css'))
+  .replace('FONT_DATA', await readFile(dir + 'vertical.woff', 'base64'))
+  .replace('SYMBOL_DATA', await readFile(dir + 'symbols.woff', 'base64'))
+  .replace('UPRIGHT_DATA', await readFile(dir + 'symbols-vertical.woff', 'base64'))
 const html = (await read('index.html')).replace(
   '<!--code-->',
   () => '<!--\n' + notices.join('\n') + '\n-->\n<script>' + result.outputFiles[0].text + '</script>',
 )
 const css = await readFile(base + 'node_modules/prosemirror-view/style/prosemirror.css', 'utf8')
 await mkdir(dirname(dest), { recursive: true })
-await writeFile(
-  dest,
-  html.replace('/*styles*/', css + '\n' + (await read('style.css')).replace('FONT_DATA', font)),
-)
+await writeFile(dest, html.replace('/*styles*/', css + '\n' + styles))

@@ -19,7 +19,7 @@ internal static class WoffWriter
         return sum;
     }
 
-    public static byte[] Encode(byte[] subset)
+    public static byte[] Encode(byte[] subset, string name)
     {
         // Rebuild the sfnt directory in tag order, also used as WOFF storage order.
         int count = U16(subset, 4);
@@ -33,8 +33,8 @@ internal static class WoffWriter
             var data = subset.AsSpan(Offset(entry, 8), Offset(entry, 12)).ToArray();
             switch (Encoding.ASCII.GetString(entry[..4]))
             {
-                case "CFF ": FontMetadata.RenameCff(data); break;
-                case "name": data = FontMetadata.Rename(data); break;
+                case "CFF ": FontMetadata.RenameCff(data, name); break;
+                case "name": data = FontMetadata.Rename(data, name); break;
                 case "head":
                     head = data;
                     Put32(head, 8, 0);

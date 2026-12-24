@@ -1,3 +1,4 @@
+import { symbolDecorations, wrapSymbols } from './symbols.js'
 import { caretControls } from './caret.js'
 import { EditorView } from 'prosemirror-view'
 import { DOMSerializer, Slice } from 'prosemirror-model'
@@ -142,6 +143,8 @@ function fitPage() {
   const page = $('page').style
   page.width = paper.width * scale + 'px'
   page.height = paper.height * scale + 'px'
+  // Keep hairlines visible when the whole typeset page is scaled down.
+  page.setProperty('--dash-thickness', Math.max(1, 1 / scale) + 'px')
   $('pageText').style.transform = 'scale(' + scale + ')'
   page.visibility = 'visible'
 }
@@ -169,7 +172,8 @@ async function paginate() {
   book.style.setProperty('--leading', layout.leading + 'px')
   $('pageNo').textContent = '組版中…'
   $('previous').disabled = $('next').disabled = true
-  book.replaceChildren(DOMSerializer.fromSchema(schema).serializeFragment(current.state.doc.content))
+  const fragment = DOMSerializer.fromSchema(schema).serializeFragment(current.state.doc.content)
+  book.replaceChildren(wrapSymbols(fragment))
   await document.fonts.ready
   if (cancelled()) return
   const cuts = await measure(book, layout.vertical, layout.leading, layout.lines, cancelled)
@@ -215,6 +219,7 @@ function activate(tab) {
       }
       view = new EditorView($('edit'), {
         state: tab.state,
+        decorations: symbolDecorations,
         handleKeyDown: caret.keydown,
         attributes: { spellcheck: 'false', lang: 'ja', autocapitalize: 'off', 'aria-label': '本文' },
         handleDOMEvents: {

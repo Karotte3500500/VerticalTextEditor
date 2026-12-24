@@ -1,19 +1,31 @@
 using HarfBuzzSharp;
 
+internal enum FontKind { Vertical, Symbols, Upright }
+
 internal static class GlyphRules
 {
     const string Vertical = "ー、。〈〉《》「」『』【】〔〕〖〗〘〙〚〛〜～（）［］｛｝，．" +
                             "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ";
     // WebKitGTK rotates these itself in mixed text orientation.
-    const string Original = "―‥…⋯";
+    const string Original = "‥⋯";
     public static ReadOnlySpan<uint> VariationSelectors => [0xfe00, 0xfe01];
 
-    public static SortedDictionary<char, ushort> Resolve(Face face)
+    public static SortedDictionary<char, ushort> Resolve(Face face, FontKind kind)
     {
         using var font = new Font(face);
         font.SetFunctionsOpenType();
         ushort Nominal(char c) => font.TryGetNominalGlyph(c, out var glyph)
             ? checked((ushort)glyph) : throw new InvalidDataException($"字形がありません: {c}");
+
+        if (kind != FontKind.Vertical)
+        {
+            // Noto's box drawing strokes reach both edges of the em square.
+            // Use native upright outlines so the WebView never rotates them.
+            bool upright = kind == FontKind.Upright;
+            ushort dash = Nominal(upright ? '│' : '─');
+            ushort dots = Nominal(upright ? '︙' : '…');
+            return new() { ['―'] = dash, ['—'] = dash, ['…'] = dots };
+        }
 
         var glyphs = new SortedDictionary<char, ushort>();
         // Shape one character at a time. Horizontal direction avoids automatic 'vert'.
@@ -32,7 +44,6 @@ internal static class GlyphRules
         }
         foreach (char c in Original)
             glyphs.Add(c, Nominal(c));
-        glyphs.Add('—', Nominal('―'));
 
         foreach (char c in "、。，．")
             foreach (uint selector in VariationSelectors)
