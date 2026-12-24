@@ -1,0 +1,103 @@
+// Opt-in test. Run from the repository root with fonts-noto-cjk installed.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { inflateSync } from 'node:zlib'
+
+function tables(woff) {
+  assert.equal(woff.toString('ascii', 0, 8), 'wOFFOTTO')
+  assert.equal(woff.readUInt32BE(8), woff.length)
+  const result = {}
+  for (let i = 0; i < woff.readUInt16BE(12); i++) {
+    const pos = 44 + 20 * i
+    const tag = woff.toString('ascii', pos, pos + 4)
+    const offset = woff.readUInt32BE(pos + 4)
+    const length = woff.readUInt32BE(pos + 8)
+    const size = woff.readUInt32BE(pos + 12)
+    assert.equal(offset % 4, 0)
+    const bytes = woff.subarray(offset, offset + length)
+    const data = length < size ? inflateSync(bytes) : bytes
+    assert.equal(data.length, size, tag)
+    let sum = 0
+    for (let j = 0; j < size; j++) {
+      if (tag === 'head' && j >= 8 && j < 12) continue
+      sum = (sum + (data[j] << (24 - (j % 4) * 8))) >>> 0
+    }
+    assert.equal(sum, woff.readUInt32BE(pos + 16), tag)
+    result[tag] = data
+  }
+  return result
+}
+
+// Compare the actual mappings, independent of how format 4 segments are grouped.
+function mappings(cmap) {
+  const bmp = cmap.subarray(cmap.readUInt32BE(8))
+  const variations = cmap.subarray(cmap.readUInt32BE(16))
+  assert.equal(bmp.readUInt16BE(0), 4)
+  assert.equal(variations.readUInt16BE(0), 14)
+  const count = bmp.readUInt16BE(6) / 2
+  const glyphs = new Map()
+  for (let i = 0; i < count - 1; i++) {
+    const end = bmp.readUInt16BE(14 + 2 * i)
+    const start = bmp.readUInt16BE(16 + 2 * (i + count))
+    const delta = bmp.readInt16BE(16 + 2 * (i + 2 * count))
+    const pos = 16 + 2 * (i + 3 * count)
+    const offset = bmp.readUInt16BE(pos)
+    for (let c = start; c <= end; c++) {
+      const id = offset ? bmp.readUInt16BE(pos + offset + 2 * (c - start)) : c
+      if (id) glyphs.set(String.fromCharCode(c), (id + delta) & 0xffff)
+    }
+  }
+  return { glyphs, variations: variations.subarray(0, variations.readUInt32BE(2)) }
+}
+
+function names(table) {
+  const result = {}
+  for (let i = 0; i < table.readUInt16BE(2); i++) {
+    const pos = 6 + 12 * i
+    const start = table.readUInt16BE(4) + table.readUInt16BE(pos + 10)
+    const bytes = table.subarray(start, start + table.readUInt16BE(pos + 8))
+    result[table.readUInt16BE(pos + 6)] = Buffer.from(bytes).swap16().toString('utf16le')
+  }
+  return result
+}
+
+const dir = mkdtempSync(join(tmpdir(), 'vertical-font-'))
+try {
+  const output = join(dir, 'vertical.woff')
+  const project = ['run', '--project', 'tools/VerticalFontGenerator']
+  execFileSync('dotnet', [...project, '--', '--output', output], { stdio: 'inherit' })
+  const generated = readFileSync(output)
+  const font = tables(generated)
+  const reference = tables(readFileSync('VerticalTextEditor/Editor/vertical.woff'))
+  const map = mappings(font.cmap)
+  assert.deepEqual(map, mappings(reference.cmap))
+  assert.equal(map.glyphs.size, 60)
+  assert.equal(map.glyphs.get('―'), map.glyphs.get('—'))
+  assert.equal(font.maxp.readUInt16BE(4), 62)
+  for (const tag of ['hmtx', 'vmtx', 'VORG']) assert.deepEqual(font[tag], reference[tag])
+  for (const tag of ['GSUB', 'GPOS', 'GDEF', 'BASE']) assert.ok(!(tag in font))
+  const info = names(font.name)
+  assert.deepEqual(info, names(reference.name))
+  for (const id of [1, 3, 4, 6]) assert.equal(info[id], 'TsuzuriVertical')
+  assert.match(info[0], /Adobe/)
+  assert.match(info[13], /SIL Open Font License/)
+  assert.match(info[14], /OFL/)
+  const cff = font['CFF ']
+  const index = cff[2]
+  assert.equal(cff.toString('ascii', index + 5, index + 4 + cff[index + 4]), 'TsuzuriVertical')
+
+  // The wrong input must not replace an existing output.
+  assert.throws(
+    () => execFileSync('dotnet', [...project, '--no-build', '--', '--input', 'README.md', '--output', output], {
+      stdio: 'pipe',
+    }),
+    /Noto Serif CJK JP Regular/,
+  )
+  assert.deepEqual(readFileSync(output), generated)
+  console.log('Vertical font checks passed')
+} finally {
+  rmSync(dir, { recursive: true, force: true })
+}
