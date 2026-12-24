@@ -1,5 +1,6 @@
 import { symbolDecorations, wrapSymbols } from './symbols.js'
 import { caretControls } from './caret.js'
+import { fullscreen, revealControls, setFullscreen } from './fullscreen.js'
 import { EditorView } from 'prosemirror-view'
 import { DOMSerializer, Slice } from 'prosemirror-model'
 import { TextSelection } from 'prosemirror-state'
@@ -105,6 +106,7 @@ function count() {
 }
 
 function applyLayout() {
+  if (!reading) setFullscreen(false)
   caret.reset()
   const { size, spacing, chars, lines, vertical, font } = settings
   document.documentElement.dataset.theme = settings.theme
@@ -127,7 +129,7 @@ function applyLayout() {
 }
 
 compact.addEventListener('change', () => {
-  if (reading && small()) $('sidebar').hidden = true
+  if (reading && !fullscreen && small()) $('sidebar').hidden = true
 })
 
 const mobileLandscape = window.matchMedia('(orientation: landscape) and (min-width: 600px)')
@@ -776,7 +778,7 @@ $('newDir').onclick = () => transact(() => create(true))
 $('newFile').onclick = () => transact(() => create(false))
 $('menu').onclick = () => ($('sidebar').hidden = !$('sidebar').hidden)
 $('stage').addEventListener('pointerdown', () => {
-  if (small()) $('sidebar').hidden = true
+  if (!fullscreen && small()) $('sidebar').hidden = true
 })
 $('save').onclick = () => save()
 $('mode').onclick = switchMode
@@ -833,7 +835,14 @@ document.addEventListener(
   (e) => {
     if (e.isComposing || busy || $('dialog').open) return
     const key = e.key.toLowerCase()
+    if (reading && (key === 'f11' || (fullscreen && key === 'escape'))) {
+      e.preventDefault()
+      if (!e.repeat) setFullscreen(!fullscreen)
+      return
+    }
+    if (fullscreen && key === 'tab') revealControls()
     if (e.ctrlKey || e.metaKey) {
+      if (key === 'f' || key === 'w') setFullscreen(false)
       if (editor() && !e.target.closest('input,.ProseMirror') && ['z', 'y'].includes(key)) {
         e.preventDefault()
         $(key === 'y' || e.shiftKey ? 'redo' : 'undo').click()

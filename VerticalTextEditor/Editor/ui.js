@@ -15,6 +15,8 @@ const icons = {
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0 M15 15l6 6',
   type: 'M3 7V4h12v3 M9 4v16m-3 0h6 M19 6v14m-3-3 3 3 3-3',
   book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  expand: 'M9 4H4v5 M15 4h5v5 M4 15v5h5 M20 15v5h-5',
+  shrink: 'M4 9h5V4 M20 9h-5V4 M9 20v-5H4 M15 20v-5h5',
   settings:
     'M3 7h3m5 0h10M3 17h10m5 0h3 M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
   save: 'M4 3h13l4 4v14H4z M8 3v6h8V3 M8 21v-8h9v8',
