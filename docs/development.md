@@ -109,6 +109,24 @@ JAVA_TOOL_OPTIONS='-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2 -XX:+UseSe
 | I-05・06 配色 | CSS 変数をアプリ内で共有し、テーマを組版設定とともに保存します。OS のタイトルバーやフォルダー選択画面は OS の設定に従います。 |
 | I-07 他 OS | 共通の操作と OS 固有の対策を分け、[実機確認の手順](testing.md#実機確認の手順)で確認します。 |
 
-Linux の WebKitGTK で CSS の縦書きを指定しても、長音や句読点に横書き用字形が使われる現象を再現しました。`vertical.woff` は Noto Serif CJK JP の一部を縦書き用に加工したものです。[ライセンス](../VerticalTextEditor/Editor/OFL.txt)を同梱しています。生成スクリプトは `tools/vertical-font.py` です。通常のビルドでは生成済みのファイルを使用します。
-
 テストの実行方法とこれまでの確認結果は[テストと動作確認](testing.md)を参照してください。
+
+## 縦書き補助フォントの再生成
+
+Linux の WebKitGTK で長音や句読点に横書き用字形が使われる問題を補うため、Noto Serif CJK JP の一部を加工した `TsuzuriVertical` を同梱しています。通常のビルドでは `build.mjs` が生成済みの [vertical.woff](../VerticalTextEditor/Editor/vertical.woff) と [OFL.txt](../VerticalTextEditor/Editor/OFL.txt) を読み込みます。以下の手順はフォントを更新するときだけ必要です。
+
+Linux x64 で .NET 10 SDK と `fonts-noto-cjk` を用意します。[生成ツール](../tools/VerticalFontGenerator) は初回実行時に HarfBuzzSharp と Linux 用のネイティブライブラリを NuGet から取得します。リポジトリのルートで実行してください。
+
+```sh
+# 同梱ファイルを変更せずに試す
+dotnet run --project tools/VerticalFontGenerator -- \
+  --input /usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc \
+  --output /tmp/vertical.woff
+
+# 既定の入力ファイルから VerticalTextEditor/Editor/vertical.woff を更新する
+dotnet run --project tools/VerticalFontGenerator
+```
+
+`--input` と `--output` は個別に省略できます。入力から PostScript 名が `NotoSerifCJKjp-Regular` のフェイスを選びます。前述の TTC のバージョン 2.002 で確認しました。入力を更新するときは、著作権とライセンスが同梱の OFL.txt と一致することも確認してください。
+
+対象文字と変換規則は [GlyphRules.cs](../tools/VerticalFontGenerator/GlyphRules.cs) にまとめています。縦書き用の字形には `vrt2` を適用します。WebKitGTK が回転する `―‥…⋯` は元の字形を使い、`—` には `―` と同じ字形を割り当てます。変更時は[補助フォントのテスト](testing.md#縦書き補助フォント)で表示を確認してください。
