@@ -42,9 +42,9 @@ function linesOf(view, index, vertical, leading) {
 const nearest = (items, value, key) =>
   items.reduce((a, b) => (Math.abs(a[key] - value) < Math.abs(b[key] - value) ? a : b))
 
-export function caretControls(scroll, getView, settings) {
+export function caretControls(scroll, getView, settings, getScale) {
   let goal, previous, down
-  const leading = () => Math.round(settings.size * settings.spacing)
+  const leading = () => Math.round(settings.size * settings.spacing) * getScale()
   function reset() {
     goal = previous = undefined
   }

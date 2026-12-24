@@ -70,7 +70,9 @@
             <p id="hint">原稿のフォルダーを開いて、執筆を始めましょう。</p>
             <button id="begin" class="primary">フォルダーを開く</button>
           </div>
-          <div id="scroll" hidden><div id="edit" class="paper"></div></div>
+          <div id="scroll" hidden>
+            <div id="editFrame"><div id="edit" class="paper"></div></div>
+          </div>
           <div id="reader" hidden>
             <div id="page" class="sheet">
               <div id="pageText" class="pageText"><div id="book" class="paper"></div></div>
@@ -99,6 +101,11 @@
     <footer>
       <span id="status">準備中</span><span class="space" id="filename"></span> <span id="count"></span
       ><span id="layout"></span>
+      <div id="zoom" role="group" aria-label="原稿の表示倍率" hidden>
+        <button id="zoomOut" aria-label="縮小" title="縮小 (Ctrl+−)">−</button>
+        <button id="zoomReset" title="100% に戻す (Ctrl+0)">100%</button>
+        <button id="zoomIn" aria-label="拡大" title="拡大 (Ctrl++)">＋</button>
+      </div>
     </footer>
     <dialog id="dialog">
       <form id="dialogForm">
