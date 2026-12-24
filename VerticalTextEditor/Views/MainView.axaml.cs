@@ -15,6 +15,7 @@ public partial class MainView : UserControl
     private Workspace? workspace;
     private bool ready;
     private bool allowClose;
+    private Action? restoreReaderWindow;
     public static Func<IStorageFolder, Workspace>? PlatformWorkspace { get; set; }
     public static WeakReference<MainView>? Current { get; private set; }
 
@@ -33,6 +34,7 @@ public partial class MainView : UserControl
         };
         Web.AdapterCreated += (_, _) =>
         {
+            SetReaderFullscreen(false);
             ready = false;
             using var stream = typeof(MainView).Assembly.GetManifestResourceStream("Editor.html")!;
             Web.NavigateToString(new StreamReader(stream).ReadToEnd(),
@@ -64,6 +66,44 @@ public partial class MainView : UserControl
 
     public void Suspend() => _ = Invoke("window.suspendEditor?.()");
 
+    private void SetReaderFullscreen(bool enabled)
+    {
+        if (!enabled)
+        {
+            var restore = restoreReaderWindow;
+            restoreReaderWindow = null;
+            restore?.Invoke();
+            return;
+        }
+        if (restoreReaderWindow != null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is Window window)
+        {
+            var previous = window.WindowState;
+            window.WindowState = WindowState.FullScreen;
+            restoreReaderWindow = () => window.WindowState = previous;
+        }
+        else if (top != null && OperatingSystem.IsAndroid())
+        {
+            var insets = top.InsetsManager;
+            var visible = insets?.IsSystemBarVisible;
+            if (insets != null) insets.IsSystemBarVisible = false;
+            top.BackRequested += ExitFullscreen;
+            restoreReaderWindow = () =>
+            {
+                top.BackRequested -= ExitFullscreen;
+                if (insets != null) insets.IsSystemBarVisible = visible ?? true;
+            };
+        }
+    }
+
+    private void ExitFullscreen(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        e.Handled = true;
+        SetReaderFullscreen(false);
+        _ = Invoke("window.exitReaderFullscreen?.()");
+    }
+
     private async Task Invoke(string script)
     {
         try { await Web.InvokeScript(script + "; true"); }
@@ -85,6 +125,12 @@ public partial class MainView : UserControl
             {
                 allowClose = true;
                 window.Close();
+                return;
+            }
+            if (op == "fullscreen")
+            {
+                SetReaderFullscreen(message.GetProperty("value").GetBoolean());
+                await Invoke($"window.respond({id},null)");
                 return;
             }
             object? result = op switch
