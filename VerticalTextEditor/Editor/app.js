@@ -7,7 +7,7 @@ import { undo, redo } from 'prosemirror-history'
 import { annotationRange, decorate, matches, parse, schema } from './model.js'
 import { $, button, call, dialog, element, icon, label, notify } from './ui.js'
 import { Tab } from './document.js'
-import { measure, positionPage } from './pages.js'
+import { measure, pageRange, positionPage } from './pages.js'
 import { fitScale, formats, pageLayout, paperBox, readerDefaults, validRatio } from './layout.js'
 
 const compact = window.matchMedia('(max-width:760px)')
@@ -130,7 +130,40 @@ compact.addEventListener('change', () => {
   if (reading && small()) $('sidebar').hidden = true
 })
 
-// Resize only the finished page, including when the sidebar opens or closes.
+const mobileLandscape = window.matchMedia('(orientation: landscape) and (min-width: 600px)')
+let mobile = false
+let spread = false
+
+function updatePageMode() {
+  $('pageMode').hidden = mobile && !mobileLandscape.matches
+  if ($('pageMode').hidden) spread = false
+  $('single').setAttribute('aria-pressed', String(!spread))
+  $('spread').setAttribute('aria-pressed', String(spread))
+  $('facing').hidden = !spread
+  if (!spread) $('facingText').replaceChildren()
+  if (reading && current && paper) {
+    showPage(current.page)
+    fitPage()
+  }
+}
+
+function selectPageMode(value) {
+  if (spread === value) return
+  spread = value
+  updatePageMode()
+  if (!mobile) {
+    settings.spread = spread
+    call('settings', { value: settings }).catch((error) => notify(error.message))
+  }
+}
+
+$('single').onclick = () => selectPageMode(false)
+$('spread').onclick = () => selectPageMode(true)
+mobileLandscape.addEventListener('change', () => {
+  if (mobile) updatePageMode()
+})
+
+// Resize only the finished pages, including when the sidebar opens or closes.
 let readerArea
 new ResizeObserver(([entry]) => {
   readerArea = entry.contentRect
@@ -139,23 +172,44 @@ new ResizeObserver(([entry]) => {
 
 function fitPage() {
   if (!reading || !paper || !readerArea?.width || !readerArea.height) return
-  const scale = fitScale(paper, readerArea.width, readerArea.height)
-  const page = $('page').style
-  page.width = paper.width * scale + 'px'
-  page.height = paper.height * scale + 'px'
+  const gap = spread ? Math.min(8, readerArea.width / 10) : 0
+  const width = spread ? (readerArea.width - gap) / 2 : readerArea.width
+  const scale = fitScale(paper, width, readerArea.height)
+  const reader = $('reader').style
+  reader.columnGap = gap + 'px'
+  reader.setProperty('--page-width', paper.width * scale + 'px')
+  reader.setProperty('--page-height', paper.height * scale + 'px')
+  reader.setProperty('--page-scale', scale)
   // Keep hairlines visible when the whole typeset page is scaled down.
-  page.setProperty('--dash-thickness', Math.max(1, 1 / scale) + 'px')
-  $('pageText').style.transform = 'scale(' + scale + ')'
-  page.visibility = 'visible'
+  reader.setProperty('--dash-thickness', Math.max(1, 1 / scale) + 'px')
+  reader.visibility = 'visible'
 }
 
 function showPage(number) {
   if (!current || !paper) return
-  const index = (current.page = Math.max(0, Math.min(pageCuts.length - 2, number)))
-  positionPage($('pageText'), $('book'), paper, pageCuts, index, settings.vertical)
-  $('pageNo').textContent = index + 1 + ' / ' + (pageCuts.length - 1)
-  $('previous').disabled = index === 0
-  $('next').disabled = index === pageCuts.length - 2
+  const total = pageCuts.length - 1
+  current.page = Math.max(0, Math.min(total - 1, number))
+  const [first, last] = pageRange(current.page, total, spread)
+  positionPage($('pageText'), $('book'), paper, pageCuts, first, settings.vertical)
+  const facing = $('facingText')
+  $('facing').classList.toggle('unpaired', first === last)
+  if (first !== last) {
+    // Reuse the same typeset text and measured cuts for both views.
+    if (!facing.firstElementChild) {
+      const copy = $('book').cloneNode(true)
+      copy.removeAttribute('id')
+      facing.append(copy)
+    }
+    positionPage(facing, facing.firstElementChild, paper, pageCuts, last, settings.vertical)
+  } else {
+    $('facing').querySelector('.folio').textContent = ''
+  }
+  const range = first === last ? first + 1 : `${first + 1}–${last + 1}`
+  $('pageNo').textContent = range + ' / ' + total
+  $('previous').disabled = first === 0
+  $('next').disabled = last === total - 1
+  $('previous').onclick = () => showPage(first - (spread ? 2 : 1))
+  $('next').onclick = () => showPage(last + 1)
 }
 
 async function paginate() {
@@ -164,8 +218,9 @@ async function paginate() {
   const book = $('book')
   const layout = pageLayout(settings)
   paper = null
-  $('page').style.visibility = 'hidden'
-  $('pageText').style.transform = 'none'
+  $('reader').style.visibility = 'hidden'
+  $('reader').style.setProperty('--page-scale', 1)
+  $('facingText').replaceChildren()
   book.style.transform = 'none'
   book.style.setProperty('--size', layout.size + 'px')
   book.style.setProperty('--measure', layout.measure + 'px')
@@ -192,6 +247,7 @@ function switchMode() {
   applyLayout()
   if (!reading) {
     $('book').replaceChildren()
+    $('facingText').replaceChildren()
     view.focus()
   }
 }
@@ -199,7 +255,10 @@ function switchMode() {
 function activate(tab) {
   if (view?.composing && !busy) return
   if (current !== tab) {
-    if (reading) $('book').replaceChildren()
+    if (reading) {
+      $('book').replaceChildren()
+      $('facingText').replaceChildren()
+    }
     if (current) current.scroll = [$('scroll').scrollLeft, $('scroll').scrollTop]
     view?.destroy()
     current = tab
@@ -727,8 +786,6 @@ $('direction').onclick = async () => {
   if (editor() && !view.composing) view.dispatch(current.state.tr.scrollIntoView())
   await call('settings', { value: settings })
 }
-$('previous').onclick = () => showPage(current.page - 1)
-$('next').onclick = () => showPage(current.page + 1)
 for (const id of ['ruby', 'dots', 'combine', 'remove'])
   $(id).onclick = () => annotate(id === 'remove' ? null : id)
 for (const [id, cmd] of [
@@ -832,6 +889,10 @@ window.startEditor = async () => {
   const result = await call('init')
   document.body.classList.toggle('webkitgtk', !!result.linux)
   if (result.settings) Object.assign(settings, JSON.parse(result.settings))
+  mobile = !!result.mobile
+  if (mobile) delete settings.spread
+  spread = settings.spread === true
+  updatePageMode()
   if (!formats.some(([key]) => key === settings.pageFormat) && settings.pageFormat !== 'custom')
     settings.pageFormat = readerDefaults.pageFormat
   if (!validRatio(settings.ratioWidth, settings.ratioHeight))

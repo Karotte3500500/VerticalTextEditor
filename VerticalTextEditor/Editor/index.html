@@ -72,14 +72,26 @@
           </div>
           <div id="scroll" hidden><div id="edit" class="paper"></div></div>
           <div id="reader" hidden>
-            <div id="page">
-              <div id="pageText"><div id="book" class="paper"></div></div>
+            <div id="page" class="sheet">
+              <div id="pageText" class="pageText"><div id="book" class="paper"></div></div>
+              <span class="folio"></span>
+            </div>
+            <div id="facing" class="sheet" hidden>
+              <div id="facingText" class="pageText"></div>
+              <span class="folio"></span>
             </div>
           </div>
         </div>
         <nav hidden id="pages">
-          <button id="previous">前のページ</button><span id="pageNo"></span
-          ><button id="next">次のページ</button>
+          <div id="pageTurn">
+            <button id="previous">前のページ</button>
+            <span id="pageNo" aria-live="polite"></span>
+            <button id="next">次のページ</button>
+          </div>
+          <div id="pageMode" role="group" aria-label="表示形式">
+            <button id="single" aria-pressed="true">単ページ</button>
+            <button id="spread" aria-pressed="false">見開き</button>
+          </div>
         </nav>
       </article>
     </main>
