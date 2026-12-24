@@ -10,7 +10,9 @@ page.on('pageerror', (error) => errors.push(error.message))
 const click = (selector) => page.locator(selector).click()
 const key = (name) => page.keyboard.press(name)
 const ready = (n) =>
-  page.waitForFunction((n) => document.querySelector('#pageNo').textContent.startsWith(n + ' / '), n)
+  page.waitForFunction((n) =>
+    document.querySelector('#pageNo').textContent.startsWith(n + ' / ') &&
+    document.querySelector('#reader').style.visibility === 'visible', n)
 
 async function open(settings, text) {
   await page.goto('about:blank')
@@ -25,7 +27,7 @@ async function open(settings, text) {
       queueMicrotask(() => respond(id, result))
     }
     await startEditor()
-  }, { settings, text })
+  }, { settings: { theme: 'light', ...settings }, text })
   await click('[title="本.txt"]')
   await page.locator('.ProseMirror p').first().waitFor()
   await page.evaluate(() => document.fonts.ready)
@@ -145,7 +147,19 @@ try {
       await key('Control+Home')
       await key(forward)
       await key(forward)
+      // Native horizontal caret movement updates ProseMirror on selectionchange.
+      const selectionChanged = page.evaluate(() => new Promise((resolve, reject) => {
+        const signal = AbortSignal.timeout(5000)
+        signal.addEventListener('abort', () => reject(signal.reason))
+        function onSelectionChange() {
+          if (getSelection().toString() !== '―') return
+          document.removeEventListener('selectionchange', onSelectionChange)
+          resolve()
+        }
+        document.addEventListener('selectionchange', onSelectionChange, { signal })
+      }))
       await key('Shift+' + forward)
+      await selectionChanged
       assert.equal(await page.evaluate(() => getSelection().toString()), '―')
       if (run === '――') await checkStrokes('.ProseMirror', vertical)
       const copied = await page.locator('.ProseMirror').evaluate((editor) => {

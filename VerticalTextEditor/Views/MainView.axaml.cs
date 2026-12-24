@@ -17,6 +17,7 @@ public partial class MainView : UserControl
     private bool allowClose;
     private Action? restoreReaderWindow;
     public static Func<IStorageFolder, Workspace>? PlatformWorkspace { get; set; }
+    public static Action<NativeWebView, Action>? NavigateAfterLayout { get; set; }
     public static WeakReference<MainView>? Current { get; private set; }
 
     public MainView()
@@ -36,9 +37,10 @@ public partial class MainView : UserControl
         {
             SetReaderFullscreen(false);
             ready = false;
-            using var stream = typeof(MainView).Assembly.GetManifestResourceStream("Editor.html")!;
-            Web.NavigateToString(new StreamReader(stream).ReadToEnd(),
-                EditorNavigation.BaseUri(OperatingSystem.IsAndroid()));
+            if (NavigateAfterLayout is { } waitForLayout)
+                waitForLayout(Web, LoadEditor);
+            else
+                LoadEditor();
         };
         Web.NavigationCompleted += async (_, e) =>
         {
@@ -102,6 +104,13 @@ public partial class MainView : UserControl
         e.Handled = true;
         SetReaderFullscreen(false);
         _ = Invoke("window.exitReaderFullscreen?.()");
+    }
+
+    private void LoadEditor()
+    {
+        using var stream = typeof(MainView).Assembly.GetManifestResourceStream("Editor.html")!;
+        Web.NavigateToString(new StreamReader(stream).ReadToEnd(),
+            EditorNavigation.BaseUri(OperatingSystem.IsAndroid()));
     }
 
     private async Task Invoke(string script)
