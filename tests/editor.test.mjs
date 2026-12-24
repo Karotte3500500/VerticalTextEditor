@@ -11,7 +11,7 @@ import {
   matches,
 } from '../VerticalTextEditor/Editor/model.js'
 import { Tab } from '../VerticalTextEditor/Editor/document.js'
-import { pageBounds } from '../VerticalTextEditor/Editor/pages.js'
+import { pageBounds, pageRange } from '../VerticalTextEditor/Editor/pages.js'
 
 const sample = '｜狐塚雪《こづかゆき》と雪《ゆき》、奇跡［＃「奇跡」に傍点］の12［＃「12」は縦中横］'
 test('本文と読みを分離し、原稿の記法を保持する', () => {
@@ -59,6 +59,17 @@ test('装飾変更、解除、履歴、対象文字編集', () => {
 })
 test('組版位置にある複数の文字を一行と数える', () => {
   assert.deepEqual(pageBounds([20, 21, 60, 100, 140, 180], 40, 2, 200), [0, 80, 160, 200])
+})
+test('見開きは先頭と偶数ページで終わる末尾を単独で表示する', () => {
+  assert.deepEqual(pageRange(0, 1, true), [0, 0])
+  for (const total of [5, 6]) {
+    assert.deepEqual(pageRange(0, total, true), [0, 0])
+    for (const index of [1, 2, 3, 4]) {
+      assert.deepEqual(pageRange(index, total, false), [index, index])
+      assert.deepEqual(pageRange(index, total, true), index < 3 ? [1, 2] : [3, 4])
+    }
+  }
+  assert.deepEqual(pageRange(5, 6, true), [5, 5])
 })
 test('自動保存中の編集は未保存のまま残り、次の保存と競合しない', async () => {
   const tab = new Tab('a.txt', { text: '初' })

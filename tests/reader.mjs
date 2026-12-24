@@ -11,25 +11,26 @@ page.on('pageerror', (error) => errors.push(error.message))
 const click = (selector) => page.locator(selector).click()
 const field = (name) => page.locator('[name="' + name + '"]')
 const apply = () => click('#actions .primary')
-const ready = (number) =>
-  page.waitForFunction((n) => document.querySelector('#pageNo').textContent === n + ' / 3', number)
+const ready = (number, total = 3) =>
+  page.waitForFunction((s) => document.querySelector('#pageNo').textContent === s, number + ' / ' + total)
 
-async function open(settings, continuous = false) {
+async function open(settings, { continuous = false, mobile = false, total = 3 } = {}) {
   await page.goto('about:blank')
   await page.setContent(html)
   await page.evaluate(
-    async ({ settings, continuous }) => {
-      const lines = Array(33).fill('雪'.repeat(40))
+    async ({ settings, continuous, mobile, total }) => {
+      const lines = Array((total - 1) * 16 + 1).fill('雪'.repeat(40))
       lines[2] = ''
       lines[15] = '「春の終わり。」'
       lines[16] = '｜明日《あしたというながいよみ》の天気'
-      lines[32] = '最後の一行'
+      lines[lines.length - 1] = '最後の一行'
       window.invokeCSharpAction = (data) => {
         const { op, id, value } = JSON.parse(data)
         if (op === 'settings') window.saved = value
         const result =
           op === 'init'
             ? {
+                mobile,
                 settings: JSON.stringify(settings),
                 root: { name: '原稿', items: [{ name: '本.txt' }], drafts: [] },
               }
@@ -38,20 +39,22 @@ async function open(settings, continuous = false) {
       }
       await startEditor()
     },
-    { settings, continuous },
+    { settings, continuous, mobile, total },
   )
+  if (await page.locator('#sidebar').isHidden()) await click('#menu')
   await click('[title="本.txt"]')
   await click('#mode')
-  await ready(1)
+  await ready(1, total)
 }
 
-async function checkPage(ratio, first, last) {
-  await page.locator('#page').waitFor()
-  const result = await page.evaluate(() => {
+async function checkPage(ratio, first, last, selector = '#page') {
+  const sheet = page.locator(selector)
+  await sheet.waitFor()
+  const result = await sheet.evaluate((sheet) => {
     const reader = document.querySelector('#reader')
-    const box = document.querySelector('#page').getBoundingClientRect()
+    const box = sheet.getBoundingClientRect()
     const area = reader.getBoundingClientRect()
-    const paragraphs = Array.from(document.querySelectorAll('#book p'))
+    const paragraphs = Array.from(sheet.querySelectorAll('p'))
     const visible = []
     // Hit-test actual body glyphs, including the first and last line of each page.
     for (const [index, p] of paragraphs.entries()) {
@@ -79,6 +82,37 @@ async function checkPage(ratio, first, last) {
   return [result.width, result.height]
 }
 
+async function resize(width, height) {
+  await page.setViewportSize({ width, height })
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+}
+
+async function checkSpread(left, right) {
+  assert.equal(await page.getAttribute('#spread', 'aria-pressed'), 'true')
+  const sheets = await page.locator('.sheet').evaluateAll((sheets) =>
+    sheets.map((sheet) => {
+      const box = sheet.getBoundingClientRect()
+      const folio = sheet.querySelector('.folio')
+      const number = folio.getBoundingClientRect()
+      return {
+        x: box.x, width: box.width, height: box.height,
+        label: folio.textContent,
+        visible: getComputedStyle(sheet).visibility === 'visible',
+        left: number.x < box.x + box.width / 2,
+        bottom: number.y > box.y + box.height * 0.9 && number.bottom <= box.bottom,
+      }
+    }).sort((a, b) => a.x - b.x),
+  )
+  assert.deepEqual(sheets.map((s) => s.label), [left, right])
+  assert.equal(sheets[0].width, sheets[1].width)
+  assert.equal(sheets[0].height, sheets[1].height)
+  assert.ok(sheets[0].x + sheets[0].width < sheets[1].x)
+  for (const [i, sheet] of sheets.entries()) {
+    assert.equal(sheet.visible, !!sheet.label)
+    if (sheet.label) assert.ok(sheet.bottom && sheet.left === (i === 0))
+  }
+}
+
 try {
   const a6 = 105 / 148
   await open({ size: 24, spacing: 2 })
@@ -97,10 +131,7 @@ try {
       [720, 360],
       [1200, 900],
     ]) {
-      await page.setViewportSize({ width, height })
-      await page.evaluate(
-        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-      )
+      await resize(width, height)
       await checkPage(a6, 16, 31)
       assert(await page.evaluate(() => window.firstLine === document.querySelector('#book p')))
       assert.equal(await page.textContent('#pageNo'), '2 / 3')
@@ -147,7 +178,7 @@ try {
   // A single paragraph spanning three pages. Check both sides of the
   // 640-character boundary, not just the total page count.
   for (const vertical of [true, false]) {
-    await open({ vertical }, true)
+    await open({ vertical }, { continuous: true })
     for (const n of [1, 2, 3]) {
       await ready(n)
       const visible = await page.evaluate(() => {
@@ -164,6 +195,90 @@ try {
       if (n < 3) await click('#next')
     }
   }
+  for (const vertical of [true, false]) {
+    await open({ vertical })
+    assert.equal(await page.getAttribute('#single', 'aria-pressed'), 'true')
+    await click('#next')
+    await click('#next')
+    await click('#spread')
+    await ready('2–3')
+    assert(await page.locator('#next').isDisabled())
+    for (const [width, height] of [[360, 720], [1200, 900]]) {
+      await resize(width, height)
+      await checkSpread(...(vertical ? ['3', '2'] : ['2', '3']))
+      await checkPage(a6, 16, 31)
+      await checkPage(a6, 32, 32, '#facing')
+    }
+    await click('#single')
+    await ready(3)
+    await checkPage(a6, 32, 32)
+    assert.equal(await page.evaluate(() => window.saved.spread), false)
+    await click('#spread')
+    const restored = await page.evaluate(() => window.saved)
+    await open(restored, { total: 4 })
+    const first = vertical ? ['1', ''] : ['', '1']
+    await checkSpread(...first)
+    const firstBox = await page.locator('#page').boundingBox()
+    assert(await page.locator('#previous').isDisabled())
+    await page.keyboard.press(vertical ? 'ArrowLeft' : 'ArrowRight')
+    await ready('2–3', 4)
+    assert.deepEqual(await page.locator('#facing').boundingBox(), firstBox)
+    const secondBox = await page.locator('#page').boundingBox()
+    await checkPage(a6, 32, 47, '#facing')
+    await click('#next')
+    await ready(4, 4)
+    await checkSpread(...(vertical ? ['', '4'] : ['4', '']))
+    assert.deepEqual(await page.locator('#page').boundingBox(), secondBox)
+    await checkPage(a6, 48, 48)
+    assert(await page.locator('#next').isDisabled())
+    await click('#previous')
+    await ready('2–3', 4)
+    await click('#previous')
+    await checkSpread(...first)
+  }
+
+  await resize(360, 720)
+  await open({}, { mobile: true })
+  assert(await page.locator('#pageMode').isHidden())
+  await click('#next')
+  await click('#next')
+  await resize(720, 360)
+  assert(await page.locator('#spread').isVisible())
+  await ready(3)
+  await click('#spread')
+  await checkSpread('3', '2')
+  assert.equal(await page.evaluate(() => window.saved), undefined)
+  await resize(360, 720)
+  await ready(3)
+  assert(await page.locator('#pageMode').isHidden())
+  await checkPage(a6, 32, 32)
+  await resize(720, 360)
+  assert(await page.locator('#facing').isHidden())
+  await open({ spread: true }, { mobile: true })
+  assert.equal(await page.getAttribute('#single', 'aria-pressed'), 'true')
+  await click('#spread')
+  await click('#direction')
+  await ready(1)
+  assert.equal(await page.evaluate(() => window.saved.spread), undefined)
+  await resize(599, 360)
+  assert(await page.locator('#pageMode').isHidden())
+  assert.equal(await page.getAttribute('#single', 'aria-pressed'), 'true')
+
+  // A portrait tablet is wider than the mobile breakpoint but still single-page.
+  await resize(820, 1180)
+  await open({}, { mobile: true })
+  assert(await page.locator('#pageMode').isHidden())
+  await resize(1180, 820)
+  assert.equal(await page.getAttribute('#single', 'aria-pressed'), 'true')
+  await click('#spread')
+  await click('#next')
+  await checkSpread('3', '2')
+  await checkPage(a6, 16, 31)
+  await checkPage(a6, 32, 32, '#facing')
+  await resize(820, 1180)
+  await ready(2)
+  assert(await page.locator('#pageMode').isHidden())
+  await checkPage(a6, 16, 31)
   assert.deepEqual(errors, [])
   console.log('Reader tests passed')
 } finally {

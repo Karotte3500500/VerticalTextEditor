@@ -59,8 +59,18 @@ export async function measure(book, vertical, leading, lines, cancelled) {
   return cuts
 }
 
+// The first page stands alone. Keep the focused index separate from the pair.
+export function pageRange(index, total, spread) {
+  if (!spread || index === 0) return [index, index]
+  const first = index % 2 ? index : index - 1
+  return [first, Math.min(first + 1, total - 1)]
+}
+
 export function positionPage(viewport, book, paper, pageCuts, index, vertical) {
   const gutterOnRight = vertical === (index % 2 === 0)
+  const sheet = viewport.parentElement
+  sheet.classList.toggle('leftPage', gutterOnRight)
+  sheet.querySelector('.folio').textContent = index + 1
   const left = gutterOnRight ? paper.side : paper.width - paper.side - paper.textWidth
   const text = viewport.style
   text.width = paper.width + 'px'

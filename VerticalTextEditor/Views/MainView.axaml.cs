@@ -107,15 +107,16 @@ public partial class MainView : UserControl
         ready = true;
         StartupError.IsVisible = false;
         bool linux = OperatingSystem.IsLinux() && !OperatingSystem.IsAndroid();
+        bool mobile = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS();
         string? settings = store.Get("settings");
         try
         {
             var recent = store.Get("recent");
-            return new { linux, settings, root = string.IsNullOrEmpty(recent) ? null : await SelectFolder(recent) };
+            return new { linux, mobile, settings, root = string.IsNullOrEmpty(recent) ? null : await SelectFolder(recent) };
         }
         catch (Exception ex)
         {
-            return new { linux, settings, error = "フォルダーを再選択してください。 " + ex.Message };
+            return new { linux, mobile, settings, error = "フォルダーを再選択してください。 " + ex.Message };
         }
     }
 
