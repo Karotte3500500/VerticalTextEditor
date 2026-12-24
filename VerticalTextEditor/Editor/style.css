@@ -3,43 +3,46 @@
 }
 :root {
   --surface: #fff;
-  --selection: #b6dcd1;
-  --hover: #e9eeea;
-  --primary: #216555;
-  --pressed: #164d40;
+  --selection: #c2d7e8;
+  --dash-selection: #3e63814d;
+  --hover: #e8edf2;
+  --primary: #3e6381;
+  --pressed: #2f4c64;
   --panel: #f5f7f4;
   --text: #242b29;
   --desk: #f1f2ed;
   --dirty: #9a551e;
   --ink: #243734;
   --muted: #65736e;
-  --green: #216555;
+  --green: #3e6381;
   --border: #dce1db;
-  --wash: #e1eee7;
+  --wash: #e2ebf2;
   --paper: #fffefa;
   --font: 'Noto Sans CJK JP', 'Yu Gothic UI', sans-serif;
 }
 [data-theme='dark'] {
   color-scheme: dark;
   --surface: #292e30;
-  --selection: #355e58;
-  --hover: #373e40;
-  --primary: #246c5c;
-  --pressed: #1c574a;
+  --selection: #35536a;
+  --dash-selection: #a5c5df4d;
+  --hover: #343d45;
+  --primary: #517a9b;
+  --pressed: #3e6381;
   --panel: #25292b;
   --text: #dcddd8;
   --desk: #151819;
   --dirty: #ffc287;
   --ink: #e0e7e4;
   --muted: #b1beba;
-  --green: #94d8c2;
+  --green: #a5c5df;
   --border: #485152;
-  --wash: #304b45;
+  --wash: #334654;
   --paper: #202224;
 }
 [data-theme='beige'] {
   --surface: #f9f1df;
   --selection: #dac59d;
+  --dash-selection: #399e884d;
   --hover: #eee0c6;
   --primary: #765037;
   --pressed: #593823;
@@ -705,7 +708,7 @@ h2 {
   }
   .dash::selection {
     /* An opaque selection would cover the stroke. */
-    background: #399e884d;
+    background: var(--dash-selection);
     background: color-mix(in srgb, var(--green) 32%, transparent);
   }
 }
