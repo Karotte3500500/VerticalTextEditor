@@ -344,8 +344,38 @@ try {
     assert(await page.locator('#fullscreen').isHidden())
   }
 
-  await resize(360, 720)
   const session = await page.context().newCDPSession(page)
+  await open({})
+  const header = await page.locator('header').boundingBox()
+  // WebKitGTK forwards the gesture separately from DOM wheel/touch events.
+  // Model a GTK widget twice as wide as the CSS viewport.
+  const gtkPinch = (x, y, scale) => page.evaluate(([x, y, scale]) => {
+    window.touchpadPinch(0, 1, x, y, 2400)
+    window.touchpadPinch(1, 1.2, x, y, 2400)
+    window.touchpadPinch(1, scale, x, y, 2400)
+    window.touchpadPinch(2, scale, x, y, 2400)
+  }, [x, y, scale])
+  await gtkPinch(1400, 900, 2)
+  assert.equal(await page.textContent('#zoomReset'), '200%')
+  await gtkPinch(1400, 40, 1.5)
+  await gtkPinch(100, 900, 0.5)
+  assert.equal(await page.textContent('#zoomReset'), '200%')
+  await click('#mode')
+  await gtkPinch(1400, 900, 0.75)
+  assert.equal(await page.textContent('#zoomReset'), '75%')
+  await click('#settings')
+  await gtkPinch(1400, 900, 2)
+  assert.equal(await page.textContent('#zoomReset'), '75%')
+  await page.keyboard.press('Escape')
+
+  // Chromium sends touchpad pinches as Ctrl+wheel. Use the native gesture
+  // so missing preventDefault() would also change the visual viewport.
+  await session.send('Input.synthesizePinchGesture', { x: 700, y: 450, scaleFactor: 2, gestureSourceType: 'mouse' })
+  await page.waitForFunction(() => parseInt(document.querySelector('#zoomReset').textContent) > 75)
+  assert.equal(await page.evaluate(() => visualViewport.scale), 1)
+  assert.deepEqual(await page.locator('header').boundingBox(), header)
+
+  await resize(360, 720)
   for (const vertical of [true, false]) {
     await open({ vertical }, { mobile: true })
     await click('#next')
