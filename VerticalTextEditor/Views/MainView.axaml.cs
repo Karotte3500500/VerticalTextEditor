@@ -37,6 +37,8 @@ public partial class MainView : UserControl
         {
             SetReaderFullscreen(false);
             ready = false;
+            if (OperatingSystem.IsLinux() && Web.TryGetPlatformHandle() is Avalonia.Platform.IGtkWebViewPlatformHandle gtk)
+                GtkTouchpad.Attach(gtk.WebKitWebView, this);
             if (NavigateAfterLayout is { } waitForLayout)
                 waitForLayout(Web, LoadEditor);
             else

@@ -90,6 +90,21 @@ export function manuscriptZoom(fitPage, caret) {
     change(active().scale * Math.exp(-delta / 500), { x: event.clientX, y: event.clientY })
   }, { passive: false })
 
+  // GdkTouchpadGesturePhase: 0 begins a gesture, 1 updates its cumulative
+  // scale. Keep the original target and anchor until the gesture ends.
+  let touchpad
+  window.touchpadPinch = (phase, factor, x, y, width) => {
+    const { box, scale } = active()
+    if (phase === 1 && touchpad?.box === box && !box.hidden && !$('dialog').open)
+      return change(touchpad.scale * factor, touchpad.point)
+
+    touchpad = null
+    if (phase !== 0 || box.hidden || $('dialog').open || width <= 0) return
+    const ratio = window.innerWidth / width
+    const point = { x: x * ratio, y: y * ratio }
+    if (box.contains(document.elementFromPoint(point.x, point.y))) touchpad = { box, scale, point }
+  }
+
   let pinch
   const stage = $('stage')
   stage.addEventListener('touchstart', (event) => {
