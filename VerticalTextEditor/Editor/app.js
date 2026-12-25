@@ -1,6 +1,7 @@
 import { symbolDecorations, wrapSymbols } from './symbols.js'
 import { caretControls } from './caret.js'
 import { manuscriptZoom } from './zoom.js'
+import { setupSidebarResize } from './sidebar.js'
 import { fullscreen, revealControls, setFullscreen } from './fullscreen.js'
 import { EditorView } from 'prosemirror-view'
 import { DOMSerializer, Slice } from 'prosemirror-model'
@@ -873,7 +874,7 @@ document.addEventListener(
     }
     if (key === 'f5') e.preventDefault()
     if (key === 'escape' && !$('findForm').hidden) $('endFind').click()
-    if (reading && !e.target.matches('input')) {
+    if (reading && !e.target.matches('input, #sidebarResize')) {
       if (key === 'pagedown' || key === (settings.vertical ? 'arrowleft' : 'arrowright')) $('next').click()
       if (key === 'pageup' || key === (settings.vertical ? 'arrowright' : 'arrowleft')) $('previous').click()
     }
@@ -908,6 +909,7 @@ window.startEditor = async () => {
   const result = await call('init')
   document.body.classList.toggle('webkitgtk', !!result.linux)
   if (result.settings) Object.assign(settings, JSON.parse(result.settings))
+  setupSidebarResize(settings)
   mobile = !!result.mobile
   if (mobile) delete settings.spread
   spread = settings.spread === true

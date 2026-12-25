@@ -21,9 +21,10 @@ try {
     }
     const items = Object.keys(files).map((name) => ({ name, folder: false }))
     window.invokeCSharpAction = (envelope) => {
-      const { op, id, path, file } = JSON.parse(envelope)
+      const { op, id, path, file, value } = JSON.parse(envelope)
       let result = null
       if (op === 'init') result = { root: { items, name: '作品集', drafts: [] } }
+      if (op === 'settings') window.savedSettings = value
       if (op === 'read') result = { text: files[path], bom: false, newline: '\n' }
       if (op === 'list') result = items
       if (op === 'backup') window.draft = file.text
@@ -88,6 +89,8 @@ try {
   await page.fill('[name="lines"]', '20')
   await click('#actions .primary')
   await check('#pageNo', '2 / 2')
+  await page.press('#sidebarResize', 'Home')
+  assert.equal((await page.locator('#sidebar').boundingBox()).width, 200)
   await click('#search')
   await page.fill('#allQuery', '日本')
   await page.press('#allQuery', 'Enter')
@@ -101,6 +104,7 @@ try {
   await page.waitForFunction(() => window.draft?.endsWith('追記'))
   await click('#tree [title="二.md"]')
   await click('#tree [title="一.txt"]')
+  await page.press('#sidebarResize', 'Enter')
   await check('#status', '未保存')
   await page.evaluate(() => { window.fail = true })
   await click('#save')
@@ -115,6 +119,8 @@ try {
   await click('#settings')
   await page.check('[name="autosave"]')
   await click('#actions .primary')
+  // The dialog's close handler applies the settings after the click.
+  await page.waitForFunction(() => window.savedSettings?.autosave === true)
   await body.focus()
   await page.keyboard.press('Control+End')
   await page.keyboard.insertText('自動保存')

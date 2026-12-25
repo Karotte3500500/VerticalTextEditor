@@ -182,12 +182,32 @@ aside {
   flex-direction: column;
 }
 aside {
-  width: 255px;
+  position: relative;
+  width: var(--sidebar-width, 255px);
   display: flex;
   flex-shrink: 0;
   background: var(--panel);
   border-right: 1px solid var(--border);
   padding: 10px 8px;
+}
+#sidebarResize {
+  position: absolute;
+  inset: 0 -6px 0 auto;
+  width: 10px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+#sidebarResize:is(:hover, :active, :focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 3px;
+  width: 3px;
+  background: var(--green);
+}
+#allQuery {
+  flex: 1;
 }
 .row {
   padding: 0 3px 8px;
@@ -611,6 +631,9 @@ h2 {
   z-index: 5;
 }
 @media (max-width: 760px) {
+  #sidebarResize {
+    display: none;
+  }
   #pages {
     column-gap: 6px;
   }
