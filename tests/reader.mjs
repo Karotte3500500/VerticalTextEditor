@@ -88,6 +88,13 @@ async function resize(width, height) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 }
 
+async function pinch(session, from, to, centerX = 180, centerY = 360) {
+  for (const [type, radius] of [['touchStart', from], ['touchMove', to], ['touchEnd', 0]]) {
+    const touchPoints = radius ? [centerX - radius, centerX + radius].map((x, id) => ({ x, y: centerY, id })) : []
+    await session.send('Input.dispatchTouchEvent', { type, touchPoints })
+  }
+}
+
 async function checkSpread(left, right) {
   assert.equal(await page.getAttribute('#spread', 'aria-pressed'), 'true')
   const sheets = await page.locator('.sheet').evaluateAll((sheets) =>
@@ -296,6 +303,46 @@ try {
   }
 
   await resize(360, 720)
+  const session = await page.context().newCDPSession(page)
+  for (const vertical of [true, false]) {
+    await open({ vertical }, { mobile: true })
+    await click('#next')
+    const [width] = await checkPage(a6, 16, 31)
+    const header = await page.locator('header').boundingBox()
+    const cut = () => page.locator('#book').evaluate((el) => el.style.transform)
+    const start = await cut()
+    await pinch(session, 50, 100)
+    assert.equal(await page.textContent('#zoomReset'), '200%')
+    assert.equal(await page.evaluate(() => visualViewport.scale), 1)
+    assert.deepEqual(await page.locator('header').boundingBox(), header)
+    assert.ok(Math.abs((await page.locator('#page').boundingBox()).width - width * 2) < 1)
+    assert.equal(await cut(), start)
+    await click('#mode')
+    assert.equal(await page.textContent('#zoomReset'), '100%')
+    await pinch(session, 100, 50)
+    const edit = await page.locator('#edit').boundingBox()
+    assert.equal(vertical ? edit.height : edit.width, 400)
+    assert.deepEqual(await page.locator('header').boundingBox(), header)
+    await click('#mode')
+    await ready(2)
+    assert.equal(await page.textContent('#zoomReset'), '200%')
+    await click('#zoomReset')
+    await checkPage(a6, 16, 31)
+
+    // At high zoom the empty half of the first spread can fill the viewport.
+    await resize(720, 360)
+    await click('#spread')
+    await click('#fullscreen')
+    await pinch(session, 25, 125, 360, 180)
+    assert.equal(await page.textContent('#zoomReset'), '500%')
+    await page.keyboard.press('PageUp')
+    await ready(1)
+    const first = await page.locator('#page').boundingBox()
+    assert.ok(first.x <= 360 && first.x + first.width >= 360)
+    await page.keyboard.press('Escape')
+    await resize(360, 720)
+  }
+  await session.detach()
   await open({}, { mobile: true })
   assert(await page.locator('#pageMode').isHidden())
   await click('#fullscreen')

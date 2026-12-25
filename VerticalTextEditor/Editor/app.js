@@ -1,5 +1,6 @@
 import { symbolDecorations, wrapSymbols } from './symbols.js'
 import { caretControls } from './caret.js'
+import { manuscriptZoom } from './zoom.js'
 import { fullscreen, revealControls, setFullscreen } from './fullscreen.js'
 import { EditorView } from 'prosemirror-view'
 import { DOMSerializer, Slice } from 'prosemirror-model'
@@ -50,7 +51,8 @@ const save = (tab = current) => {
 }
 const editor = () => current && !reading && !busy
 
-const caret = caretControls($('scroll'), () => (editor() ? view : null), settings)
+const caret = caretControls($('scroll'), () => (editor() ? view : null), settings, () => zoom.editor.scale)
+const zoom = manuscriptZoom(() => fitPage(false), caret)
 
 function status() {
   $('tabs').replaceChildren()
@@ -125,6 +127,8 @@ function applyLayout() {
   $('scroll').hidden = !current || reading
   $('reader').hidden = $('pages').hidden = !current || !reading
   status()
+  zoom.refresh()
+  zoom.sizeFrame()
   if (reading && current) paginate()
 }
 
@@ -143,10 +147,7 @@ function updatePageMode() {
   $('spread').setAttribute('aria-pressed', String(spread))
   $('facing').hidden = !spread
   if (!spread) $('facingText').replaceChildren()
-  if (reading && current && paper) {
-    showPage(current.page)
-    fitPage()
-  }
+  if (reading && current && paper) showPage(current.page)
 }
 
 function selectPageMode(value) {
@@ -172,11 +173,11 @@ new ResizeObserver(([entry]) => {
   fitPage()
 }).observe($('reader'))
 
-function fitPage() {
+function fitPage(alignToStart = true) {
   if (!reading || !paper || !readerArea?.width || !readerArea.height) return
   const gap = spread ? Math.min(8, readerArea.width / 10) : 0
   const width = spread ? (readerArea.width - gap) / 2 : readerArea.width
-  const scale = fitScale(paper, width, readerArea.height)
+  const scale = fitScale(paper, width, readerArea.height) * zoom.reader.scale
   const reader = $('reader').style
   reader.columnGap = gap + 'px'
   reader.setProperty('--page-width', paper.width * scale + 'px')
@@ -185,6 +186,15 @@ function fitPage() {
   // Keep hairlines visible when the whole typeset page is scaled down.
   reader.setProperty('--dash-thickness', Math.max(1, 1 / scale) + 'px')
   reader.visibility = 'visible'
+  if (alignToStart && zoom.reader.scale > 1) {
+    // The first sheet in a spread may be on either side of an empty slot.
+    const box = $('reader')
+    const page = $('page')
+    const left = settings.vertical
+      ? page.offsetLeft + page.offsetWidth - box.clientWidth
+      : page.offsetLeft
+    box.scrollTo(left, 0)
+  }
 }
 
 function showPage(number) {
@@ -212,6 +222,7 @@ function showPage(number) {
   $('next').disabled = last === total - 1
   $('previous').onclick = () => showPage(first - (spread ? 2 : 1))
   $('next').onclick = () => showPage(last + 1)
+  fitPage()
 }
 
 async function paginate() {
@@ -238,7 +249,6 @@ async function paginate() {
     pageCuts = cuts
     paper = paperBox(layout, cuts)
     showPage(current.page)
-    fitPage()
   }
 }
 

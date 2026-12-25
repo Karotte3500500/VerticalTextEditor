@@ -25,6 +25,9 @@ namespace VerticalTextEditor.Android
                     return;
                 }
 
+                // The editor handles pinch gestures within the manuscript.
+                view.Settings.SetSupportZoom(false);
+
                 // Loading at the initial 1x1 size can leave WebView zoomed to 4x after layout.
                 void OnLayout(object? sender, EventArgs args)
                 {

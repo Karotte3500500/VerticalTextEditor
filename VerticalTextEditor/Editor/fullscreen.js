@@ -20,6 +20,8 @@ function display(enabled) {
   clearTimeout(hideTimer)
   pages.classList.remove('revealed')
   document.body.classList.toggle('fullscreen', enabled)
+  const controls = enabled ? pages : document.querySelector('footer')
+  controls.append($('zoom'))
   toggle.title = enabled ? '全画面を解除' : '全画面表示'
   toggle.setAttribute('aria-label', toggle.title)
   toggle.replaceChildren(icon(enabled ? 'shrink' : 'expand'))
