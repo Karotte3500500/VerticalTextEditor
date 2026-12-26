@@ -13,4 +13,4 @@ printf '｜東京《とうきょう》――……\n%.0s' {1..36} > "$out/work/t
 { printf 先頭; cat "$out/work/test.txt"; } > "$out/expected.txt"
 timeout 90 dotnet "$project/bin/Debug/net10.0/GtkTests.dll"
 cmp "$out/expected.txt" "$out/work/test.txt"
-echo 'WebKit save bytes match'
+echo 'GTK integration passed (WebKit save bytes match, window closed)'

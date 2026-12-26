@@ -1,6 +1,7 @@
 // GTK 3 native WebView integration test for Linux x64.
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using VerticalTextEditor.Views;
@@ -25,6 +26,9 @@ internal static class GtkTests
     static double x, y, factor;
     // Keep the callback rooted until GLib releases its timer.
     static readonly Callback cb = Send;
+
+    // Exercise GTK's native event path on x64. The phase and cumulative scale
+    // use the GTK 3 GdkEventTouchpadPinch ABI, not a DOM gesture.
     static int Send(nint web)
     {
         var e = gdk_event_new(42);
@@ -40,14 +44,19 @@ internal static class GtkTests
         return ++step <= 6 ? 1 : 0;
     }
 
-    // Exercise GTK's native event path on x64. The phase and cumulative scale
-    // use the GTK 3 GdkEventTouchpadPinch ABI, not a DOM gesture.
+    static bool completed;
     static async void Run()
     {
         try
         {
             await CheckEditor();
-            Environment.Exit(0);
+            // Exercise requestClose / quit and let the native view detach before
+            // the process exits. A hung close is a failure (run.sh timeout).
+            if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime
+                { MainWindow: { } window })
+                throw new InvalidOperationException("Missing desktop window");
+            window.Close();
+            completed = true;
         }
         catch (Exception error)
         {
@@ -99,11 +108,10 @@ internal static class GtkTests
         await Wait("document.getElementById('status').textContent === '未保存'");
         await web.InvokeScript("document.getElementById('save').click(); true");
         await Wait("document.getElementById('status').textContent === '保存済み'");
-        Console.WriteLine("GTK integration passed");
     }
 
     [STAThread]
-    static void Main(string[] args)
+    static int Main(string[] args)
     {
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64 || !OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException();
@@ -116,7 +124,8 @@ internal static class GtkTests
                 File.ReadAllText(Path.Combine(data, "VerticalTextEditor", "recent.json"))) != Path.Combine(parent, "work"))
             throw new InvalidOperationException("Use tests/regression/gtk/run.sh for isolated storage.");
         Dispatcher.UIThread.Post(Run);
-        AppBuilder.Configure<VerticalTextEditor.App>().UsePlatformDetect().WithInterFont()
+        var result = AppBuilder.Configure<VerticalTextEditor.App>().UsePlatformDetect().WithInterFont()
             .StartWithClassicDesktopLifetime(args);
+        return completed ? result : 1;
     }
 }
