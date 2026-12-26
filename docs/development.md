@@ -91,7 +91,7 @@ JAVA_TOOL_OPTIONS='-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2 -XX:+UseSe
 
 ## 構成
 
-`VerticalTextEditor.slnx` は共通、デスクトップ、Android の 3 プロジェクトを対象にしています。元の Browser / iOS テンプレートはソリューションから外しました。
+`VerticalTextEditor.slnx` は共通、デスクトップ、Android の 3 プロジェクトを対象にしています。
 
 - `VerticalTextEditor/Editor` に編集モデル、ページ計測、操作画面があります。ProseMirror の段落とマークを使い、タブごとに選択範囲と履歴を保持します。ページ境界は実際の文字の描画位置と空段落の位置から計算します。長いルビ、禁則、半角文字などで一行の文字数は変わります。
 - `build.mjs` が JavaScript、依存ライブラリ、CSS を一つの HTML にまとめます。MSBuild がアセンブリへ埋め込むため、実行時に Node.js や CDN は使いません。
