@@ -76,6 +76,7 @@ try
     ws.Create("空",true);
     ws.Delete("空");
     Check(!Directory.Exists(Path.Combine(root,"空")), "delete directory");
+    await BridgeTests.Run(dir);
     Console.WriteLine("Storage tests passed");
 }
 finally { Directory.Delete(dir, true); }

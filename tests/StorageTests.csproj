@@ -8,6 +8,8 @@
   <ItemGroup>
     <Compile Remove="regression/**/*.cs" />
     <Compile Include="../VerticalTextEditor/Storage/*.cs" />
+    <Compile Include="../VerticalTextEditor/Sessions/*.cs" />
+    <Compile Include="../VerticalTextEditor/Bridge/*.cs" />
     <Compile Include="../VerticalTextEditor/Views/EditorNavigation.cs" />
   </ItemGroup>
 </Project>

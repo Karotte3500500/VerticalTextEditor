@@ -58,3 +58,10 @@ Zorin OS 18.2 x64、1920×1080 の XWayland 実画面、アプリ内 1200×820�
 - タブ、検索、ワークスペースを分離。検索からの移動時はメイン領域の inert 解除後に本文へフォーカスして選択を照合する。新しい workspace テストで、同じ操作を基準版 HTML と候補版 HTML に実行。保存中の追記、タブ別 Undo / Redo、遅延した検索の取り消し、改名キャンセル・保存・作成・削除に成功（workspace-2.log）。
 - 比較中に基準版自身で Undo 後の未保存世代の backup が増えた（documents-stage）。Undo 後も含む全 4 世代の backup を待って次の操作に進む。保存ボタン外周の 1 行（y=10、x=1101〜1182）で基準版の描画が別実行と異なったため、両版で Chromium の部分再描画を無効化した。比較閾値は変更せず全ピクセル一致を要求する。初回ログと画像は差し替えない。
 - この条件で旧版同士・旧版対分離後ともに 19 ファイル一致（repeat-2.log）。型検査、単体 13 件、browser も通過した。
+
+## Step 6
+
+MainView は WebView とプラットフォーム UI を担当する。EditorBridge が受付順に排他し、JSON 要求・応答と例外を変換する。EditorSession がフォルダー参照と保存・復旧を扱う。Workspace と SessionStore、LocalWorkspace、Android SAF はそのまま使う。WebView による選択中は IStorageFolder の寿命を列挙完了まで保持する。
+
+StorageTests では一時フォルダーを使い、init から quit まで 17 要求で、フォルダー選択中の待機、設定と最近のフォルダー、保存のバイト列、復旧、失敗後の継続、エラーのエスケープ、権限失効、全画面通知と応答順を検証。テスト用 WebView の代理を使う試験と実 GTK 試験を分離した。GTK 試験には編集に戻って先頭に文字を挿入し、保存したファイル全体のバイト列を照合する処理も追加した。
+型・単体 13 件・browser・Storage・Bridge と旧版および新構成の実 GTK での保存照合に成功（bridge.log、bridge-native.log、bridge-native-2.log）。
