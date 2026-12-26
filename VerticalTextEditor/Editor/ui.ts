@@ -1,4 +1,3 @@
-import type { Operations } from './contracts.ts'
 // The IDs below are part of the embedded index.html, loaded before this module.
 interface Controls {
   query: HTMLInputElement
@@ -158,26 +157,4 @@ export function dialog<const F extends Field>(
       resolve(result as Result<F>)
     }
   })
-}
-
-let sequence = 0
-type Pending = { resolve(value: unknown): void; reject(reason: Error): void }
-const pending = new Map<number, Pending>()
-export function call<K extends keyof Operations>(
-  op: K, ...args: Operations[K][0] extends undefined ? [] : [Operations[K][0]]
-): Promise<Operations[K][1]> {
-  const [data] = args
-  return new Promise((resolve, reject) => {
-    const id = ++sequence
-    // The native side correlates responses by this monotonically allocated id.
-    pending.set(id, { resolve: value => resolve(value as Operations[K][1]), reject })
-    window.invokeCSharpAction(JSON.stringify({ id, op, ...data }))
-  })
-}
-window.respond = (id, value, error) => {
-  const request = pending.get(id)
-  if (!request) return
-  pending.delete(id)
-  if (error) request.reject(Error(error))
-  else request.resolve(value)
 }

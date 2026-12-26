@@ -1,4 +1,5 @@
-import { $, call, icon, notify } from './ui.ts'
+import { call } from './bridge.ts'
+import { $, icon, notify } from './ui.ts'
 
 const pages = $('pages')
 const toggle = $('fullscreen')

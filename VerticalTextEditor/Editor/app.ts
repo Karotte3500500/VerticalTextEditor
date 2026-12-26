@@ -1,19 +1,19 @@
-import type { Root, Entry, Settings } from './contracts.ts'
-import type { Hit, AnnotationKind } from './model.ts'
-import { symbolDecorations, wrapSymbols } from './symbols.ts'
+import type { Root, Entry } from './contracts.ts'
+import type { Hit } from './model.ts'
+import { createSettings, preferences, validatePaper } from './settings.ts'
+import { createReader } from './reader.ts'
+import { mountEditor, annotate } from './editing.ts'
+import { call, connect } from './bridge.ts'
+import { matches, parse } from './model.ts'
 import { caretControls } from './caret.ts'
 import { manuscriptZoom } from './zoom.ts'
 import { setupSidebarResize } from './sidebar.ts'
 import { fullscreen, revealControls, setFullscreen } from './fullscreen.ts'
-import { EditorView } from 'prosemirror-view'
-import { DOMSerializer, Slice } from 'prosemirror-model'
+import type { EditorView } from 'prosemirror-view'
 import { TextSelection } from 'prosemirror-state'
 import { undo, redo } from 'prosemirror-history'
-import { annotationRange, decorate, matches, parse, schema } from './model.ts'
-import { $, setDisabled, button, call, dialog, element, icon, label, notify } from './ui.ts'
+import { $, setDisabled, button, dialog, element, icon, label, notify } from './ui.ts'
 import { Tab } from './document.ts'
-import { measure, pageRange, positionPage } from './pages.ts'
-import { fitScale, formats, pageLayout, paperBox, readerDefaults, validRatio } from './layout.ts'
 
 const compact = window.matchMedia('(max-width:760px)')
 const small = () => compact.matches
@@ -21,18 +21,7 @@ const leaf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const parent = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 const join = (path: string, name: string) => (path ? path + '/' + name : name)
 const under = (file: string, path: string) => file === path || file.startsWith(path + '/')
-const defaults = {
-  ...readerDefaults,
-  theme: 'beige',
-  vertical: true,
-  chars: 40,
-  lines: 16,
-  size: 20,
-  spacing: 1.95,
-  font: '',
-  autosave: false,
-}
-const settings: Settings = { ...defaults }
+const settings = createSettings()
 let root: Root | undefined,
   current: Tab | undefined,
   view: EditorView | null = null,
@@ -44,18 +33,16 @@ let tabs: Tab[] = [],
   selectedDir = ''
 let expanded = new Set<string>(),
   folders = new Map<string, Entry[]>()
-let paper: ReturnType<typeof paperBox> | null = null,
-  pageCuts = [0, 0],
-  renderId = 0,
-  countTimer: ReturnType<typeof setTimeout>
+let countTimer: ReturnType<typeof setTimeout>
 const byPath = (path: string) => tabs.find((t) => t.path === path)
 const save = (tab = current) => {
   if (tab && (tab !== current || !view?.composing)) return tab.save(call, status)
 }
-const editor = () => current && !reading && !busy
+const editor = () => !!current && !reading && !busy
 
 const caret = caretControls($('scroll'), () => (editor() ? view : null), settings, () => zoom.editor.scale)
-const zoom = manuscriptZoom(() => fitPage(false), caret)
+const reader = createReader(settings, () => current, () => reading, () => zoom.reader.scale)
+const zoom = manuscriptZoom(() => reader.fitPage(false), caret)
 
 function status() {
   $('tabs').replaceChildren()
@@ -132,130 +119,12 @@ function applyLayout() {
   status()
   zoom.refresh()
   zoom.sizeFrame()
-  if (reading && current) paginate()
+  if (reading && current) reader.paginate()
 }
 
 compact.addEventListener('change', () => {
   if (reading && !fullscreen && small()) $('sidebar').hidden = true
 })
-
-const mobileLandscape = window.matchMedia('(orientation: landscape) and (min-width: 600px)')
-let mobile = false
-let spread = false
-
-function updatePageMode() {
-  $('pageMode').hidden = mobile && !mobileLandscape.matches
-  if ($('pageMode').hidden) spread = false
-  $('single').setAttribute('aria-pressed', String(!spread))
-  $('spread').setAttribute('aria-pressed', String(spread))
-  $('facing').hidden = !spread
-  if (!spread) $('facingText').replaceChildren()
-  if (reading && current && paper) showPage(current.page)
-}
-
-function selectPageMode(value: boolean) {
-  if (spread === value) return
-  spread = value
-  updatePageMode()
-  if (!mobile) {
-    settings.spread = spread
-    call('settings', { value: settings }).catch((error) => notify(error.message))
-  }
-}
-
-$('single').onclick = () => selectPageMode(false)
-$('spread').onclick = () => selectPageMode(true)
-mobileLandscape.addEventListener('change', () => {
-  if (mobile) updatePageMode()
-})
-
-// Resize only the finished pages, including when the sidebar opens or closes.
-let readerArea: DOMRectReadOnly | undefined
-new ResizeObserver(([entry]) => {
-  readerArea = entry.contentRect
-  fitPage()
-}).observe($('reader'))
-
-function fitPage(alignToStart = true) {
-  if (!reading || !paper || !readerArea?.width || !readerArea.height) return
-  const gap = spread ? Math.min(8, readerArea.width / 10) : 0
-  const width = spread ? (readerArea.width - gap) / 2 : readerArea.width
-  const scale = fitScale(paper, width, readerArea.height) * zoom.reader.scale
-  const reader = $('reader').style
-  reader.columnGap = gap + 'px'
-  reader.setProperty('--page-width', paper.width * scale + 'px')
-  reader.setProperty('--page-height', paper.height * scale + 'px')
-  reader.setProperty('--page-scale', String(scale))
-  // Keep hairlines visible when the whole typeset page is scaled down.
-  reader.setProperty('--dash-thickness', Math.max(1, 1 / scale) + 'px')
-  reader.visibility = 'visible'
-  if (alignToStart && zoom.reader.scale > 1) {
-    // The first sheet in a spread may be on either side of an empty slot.
-    const box = $('reader')
-    const page = $('page')
-    const left = settings.vertical
-      ? page.offsetLeft + page.offsetWidth - box.clientWidth
-      : page.offsetLeft
-    box.scrollTo(left, 0)
-  }
-}
-
-function showPage(number: number) {
-  if (!current || !paper) return
-  const total = pageCuts.length - 1
-  current.page = Math.max(0, Math.min(total - 1, number))
-  const [first, last] = pageRange(current.page, total, spread)
-  positionPage($('pageText'), $('book'), paper, pageCuts, first, settings.vertical)
-  const facing = $('facingText')
-  $('facing').classList.toggle('unpaired', first === last)
-  if (first !== last) {
-    // Reuse the same typeset text and measured cuts for both views.
-    if (!facing.firstElementChild) {
-      const copy = $('book').cloneNode(true) as HTMLElement
-      copy.removeAttribute('id')
-      facing.append(copy)
-    }
-    positionPage(facing, facing.firstElementChild as HTMLElement, paper, pageCuts, last, settings.vertical)
-  } else {
-    $('facing').querySelector('.folio')!.textContent = ''
-  }
-  const range = first === last ? first + 1 : `${first + 1}–${last + 1}`
-  $('pageNo').textContent = range + ' / ' + total
-  setDisabled('previous', first === 0)
-  setDisabled('next', last === total - 1)
-  $('previous').onclick = () => showPage(first - (spread ? 2 : 1))
-  $('next').onclick = () => showPage(last + 1)
-  fitPage()
-}
-
-async function paginate() {
-  if (!current) return
-  const id = ++renderId
-  const cancelled = () => id !== renderId || !current || !reading
-  const book = $('book')
-  const layout = pageLayout(settings)
-  paper = null
-  $('reader').style.visibility = 'hidden'
-  $('reader').style.setProperty('--page-scale', '1')
-  $('facingText').replaceChildren()
-  book.style.transform = 'none'
-  book.style.setProperty('--size', layout.size + 'px')
-  book.style.setProperty('--measure', layout.measure + 'px')
-  book.style.setProperty('--leading', layout.leading + 'px')
-  $('pageNo').textContent = '組版中…'
-  setDisabled('previous', true)
-  setDisabled('next', true)
-  const fragment = DOMSerializer.fromSchema(schema).serializeFragment(current.state.doc.content)
-  book.replaceChildren(wrapSymbols(fragment))
-  await document.fonts.ready
-  if (cancelled()) return
-  const cuts = await measure(book, layout.vertical, layout.leading, layout.lines, cancelled)
-  if (cuts && !cancelled()) {
-    pageCuts = cuts
-    paper = paperBox(layout, cuts)
-    showPage(current.page)
-  }
-}
 
 function switchMode() {
   if (!current || !view || busy || view.composing) return
@@ -263,8 +132,7 @@ function switchMode() {
   $('findForm').hidden = true
   applyLayout()
   if (!reading) {
-    $('book').replaceChildren()
-    $('facingText').replaceChildren()
+    reader.clear()
     view.focus()
   }
 }
@@ -273,8 +141,7 @@ function activate(tab?: Tab) {
   if (view?.composing && !busy) return
   if (current !== tab) {
     if (reading) {
-      $('book').replaceChildren()
-      $('facingText').replaceChildren()
+      reader.clear()
     }
     if (current) current.scroll = [$('scroll').scrollLeft, $('scroll').scrollTop]
     view?.destroy()
@@ -283,55 +150,17 @@ function activate(tab?: Tab) {
     $('findForm').hidden = true
     if (!tab) reading = false
     else {
-      // The view owns the preedit text. Keep UI work and file writes outside
-      // the composition, including when candidate selection takes several seconds.
-      let composing = false
-      let beforeComposition = tab.state.doc
       const changed = () => {
         if (tab.dirty) tab.schedule(call, settings.autosave, save)
         status()
         clearTimeout(countTimer)
         countTimer = setTimeout(count, 100)
       }
-      view = new EditorView($('edit'), {
-        state: tab.state,
-        decorations: symbolDecorations,
-        handleKeyDown: caret.keydown,
-        attributes: { spellcheck: 'false', lang: 'ja', autocapitalize: 'off', 'aria-label': '本文' },
-        handleDOMEvents: {
-          compositionstart: () => {
-            composing = true
-            beforeComposition = tab.state.doc
-            if (tab.backupTimer) tab.backup(call)
-            tab.stop()
-            return false
-          },
-          compositionend: () => {
-            composing = false
-            queueMicrotask(() => {
-              if (current === tab && !composing && !tab.state.doc.eq(beforeComposition)) changed()
-            })
-            return false
-          },
-          drop: (_, e) => {
-            e.preventDefault()
-            return true
-          },
-          paste: (v, e) => {
-            e.preventDefault()
-            const text = e.clipboardData?.getData('text/plain')
-            if (text && editor()) {
-              const content = parse(text.replace(/\r\n?/g, '\n')).content
-              v.dispatch(v.state.tr.replaceSelection(new Slice(content, 1, 1)).scrollIntoView())
-            }
-            return true
-          },
-        },
-        dispatchTransaction(this: EditorView, tr) {
-          tab.state = tab.state.apply(tr)
-          this.updateState(tab.state)
-          if (tr.docChanged && !composing) changed()
-        },
+      view = mountEditor(tab, {
+        keydown: caret.keydown,
+        active: () => current === tab,
+        editable: editor,
+        changed,
       })
     }
     count()
@@ -688,105 +517,19 @@ async function searchAll(query: string) {
     $('progress').textContent = count + ' 件' + (skipped ? '（読込不可 ' + skipped + ' 件）' : '')
 }
 
-async function annotate(kind: AnnotationKind | null) {
-  if (!current || !view || !editor() || view.composing) return
-  const range = annotationRange(current.state)
-  let reading = ''
-  let base
-  if (kind === 'ruby') {
-    const result = await dialog(
-      'ルビを編集',
-      [
-        ['base', '親文字', current.state.doc.textBetween(range.from, range.to), { required: true }],
-        ['reading', '読み', range.reading || '', { required: true }],
-      ],
-      [['ok', '適用', 'primary']],
-    )
-    if (!result) return
-    reading = result.reading
-    base = result.base
-  }
-  view.dispatch(decorate(current.state, range, kind, reading, base))
-  view.focus()
-}
-
-function configurePaper(inputs: Record<string, HTMLInputElement | HTMLSelectElement>) {
-  const { pageFormat, ratioWidth, ratioHeight, size } = inputs
-  if (!(ratioWidth instanceof HTMLInputElement && ratioHeight instanceof HTMLInputElement))
-    throw Error('Missing ratio inputs')
-  pageFormat.closest('label')!.before(element('h3', '閲覧モード'))
-  size.closest('label')!.before(element('h3', '編集モード'))
-  const ratio = element('div', '', 'ratio')
-  const width = ratioWidth.closest('label')!
-  const height = ratioHeight.closest('label')!
-  width.before(ratio)
-  ratio.append(width, '：', height)
-
-  const update = () => {
-    const custom = pageFormat.value === 'custom'
-    ratio.hidden = ratioWidth.disabled = ratioHeight.disabled = !custom
-    ratioWidth.setCustomValidity('')
-    ratioHeight.setCustomValidity('')
-    if (custom && !validRatio(ratioWidth.valueAsNumber, ratioHeight.valueAsNumber)) {
-      const invalid = ratioWidth.valueAsNumber > 0 ? ratioHeight : ratioWidth
-      invalid.setCustomValidity('横幅と高さには比率を計算できる正の数を入力してください。')
-    }
-  }
-  pageFormat.onchange = ratioWidth.oninput = ratioHeight.oninput = update
-  update()
-}
-
-async function preferences() {
-  const ratio = { type: 'number', step: 'any', required: true }
-  const number = (min: number, max: number, step = 1) => ({ type: 'number', min, max, step, required: true })
-  const result = await dialog(
-    '組版と保存',
-    [
-      [
-        'theme',
-        'テーマ',
-        settings.theme,
-        {
-          items: [
-            ['light', 'ライト'],
-            ['dark', 'ダーク'],
-            ['beige', 'ベージュ'],
-          ],
-        },
-      ],
-      ['chars', '一行の字数', settings.chars, number(5, 200)],
-      ['lines', '一頁の行数', settings.lines, number(1, 100)],
-      ['font', 'フォント', settings.font, { placeholder: '明朝（自動）' }],
-      [
-        'pageFormat',
-        'ページの判型',
-        settings.pageFormat,
-        {
-          items: [
-            ...formats.map(([key, label, width, height]) => [key, label + '  ' + width + '：' + height]),
-            ['custom', 'カスタム'],
-          ],
-        },
-      ],
-      ['ratioWidth', '横幅', settings.ratioWidth, ratio],
-      ['ratioHeight', '高さ', settings.ratioHeight, ratio],
-      ['size', '文字サイズ (px)', settings.size, number(10, 64)],
-      ['spacing', '行の高さ（倍）', settings.spacing, number(1.5, 4, 0.05)],
-      ['autosave', '自動保存（入力停止後 2.2 秒）', settings.autosave, { type: 'checkbox' }],
-    ],
-    [['apply', '適用', 'primary']],
-    configurePaper,
-  )
-  if (!result) return
-  const { action: _, ...values } = result
-  if (!result.autosave) for (const tab of tabs) clearTimeout(tab.saveTimer)
-  Object.assign(settings, values)
+async function settingsChanged() {
   applyLayout()
   if (current && view && editor() && !view.composing) view.dispatch(current.state.tr.scrollIntoView())
   await call('settings', { value: settings })
 }
 
-$('settings').onclick = preferences
+$('settings').onclick = async () => {
+  const values = await preferences(settings)
+  if (!values) return
+  if (!values.autosave) for (const tab of tabs) clearTimeout(tab.saveTimer)
+  Object.assign(settings, values)
+  await settingsChanged()
+}
 $('pick').onclick = pick
 $('begin').onclick = () => (root ? transact(() => create(false)) : pick())
 $('recover').onclick = () =>
@@ -803,12 +546,12 @@ $('save').onclick = () => save()
 $('mode').onclick = switchMode
 $('direction').onclick = async () => {
   settings.vertical = !settings.vertical
-  applyLayout()
-  if (current && view && editor() && !view.composing) view.dispatch(current.state.tr.scrollIntoView())
-  await call('settings', { value: settings })
+  await settingsChanged()
 }
 for (const id of ['ruby', 'dots', 'combine', 'remove'] as const)
-  $(id).onclick = () => annotate(id === 'remove' ? null : id)
+  $(id).onclick = () => {
+    if (editor() && view) return annotate(view, id === 'remove' ? null : id)
+  }
 for (const [id, cmd] of [
   ['undo', undo],
   ['redo', redo],
@@ -908,41 +651,17 @@ $('scroll').addEventListener(
   { passive: false },
 )
 
-let initialized = false
-window.startEditor = async () => {
-  if (initialized || typeof window.invokeCSharpAction !== 'function') return
-  initialized = true
+connect(async () => {
   $('sidebar').hidden = small()
   applyLayout()
   const result = await call('init')
   document.body.classList.toggle('webkitgtk', !!result.linux)
   if (result.settings) Object.assign(settings, JSON.parse(result.settings))
   setupSidebarResize(settings)
-  mobile = !!result.mobile
-  if (mobile) delete settings.spread
-  spread = settings.spread === true
-  updatePageMode()
-  if (!formats.some(([key]) => key === settings.pageFormat) && settings.pageFormat !== 'custom')
-    settings.pageFormat = readerDefaults.pageFormat
-  if (!validRatio(settings.ratioWidth, settings.ratioHeight))
-    Object.assign(settings, readerDefaults)
+  reader.initialize(!!result.mobile)
+  validatePaper(settings)
   if (result.error) notify(result.error)
   applyLayout()
   const recent = result.root
   if (recent) await transact(() => loadRoot(recent))
-}
-
-// Some backends install the bridge after the navigation event or before
-// this script is evaluated. Whichever side becomes ready last can start it.
-const startedAt = performance.now()
-function waitForBridge() {
-  if (initialized) return
-  if (typeof window.invokeCSharpAction === 'function') {
-    window.startEditor()
-  } else if (performance.now() - startedAt < 15000) {
-    setTimeout(waitForBridge, 100)
-  } else {
-    notify('WebView と通信できません。アプリを再起動してください。')
-  }
-}
-window.addEventListener('load', waitForBridge, { once: true })
+}, notify)

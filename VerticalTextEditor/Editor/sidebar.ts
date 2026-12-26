@@ -1,5 +1,6 @@
+import { call } from './bridge.ts'
 import type { Settings } from './contracts.ts'
-import { $, call, notify } from './ui.ts'
+import { $, notify } from './ui.ts'
 
 const initial = 255
 const minimum = 200
