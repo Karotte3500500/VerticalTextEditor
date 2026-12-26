@@ -63,37 +63,9 @@ Linux の WebKitGTK では更新前後に同じ文字サイズと画面サイズ
 、︀。︀，︀．︀、︁。︁，︁．︁
 ```
 
-## 移行前後の比較
-
-基準版のコミットがローカルの Git 履歴にあり、`npm ci` で依存関係を準備した環境を使用します。比較中は他のビルドやブラウザーの負荷を避けます。
-
-```sh
-CHROME=/usr/bin/brave-browser npm run regression
-tests/regression/gtk/run.sh
-```
-
-1. `tests/regression/run.sh` は基準版を Git から `artifacts/regression/run.*/old` に取り出し、当時の lock とビルドスクリプトで HTML を作ります。新しい出力先を毎回作るため過去の結果を上書きしません。
-2. `compat` は両版の C# ストレージを別々にコンパイルして、旧版の設定・最近のフォルダー・復旧データと実ファイルを検査します。同じ絶対パスにテストデータのコピーを復元し、ディレクトリ全体を比較します。保存後は旧版でも再確認します。
-3. `workspace.ts` を両版の HTML で実行し、`compare.ts` が同一の Playwright 操作を繰り返します。出力先の `results/baseline`、`results/candidate` に PNG と JSON、`results/times.json` に新旧の計測全試行が残ります。比較条件と閾値は[移行記録](refactoring.md)を参照してください。生成物は Git 管理外です。
-4. `gtk/run.sh` は Linux x64 のグラフィカルセッション、GTK 3、WebKitGTK 4.1 を使用します。専用 XDG 領域で実際の MainView にテスト原稿を渡し、GDK のピンチ、閲覧、編集、ウィンドウの終了と保存のバイト列を検証します。基準版には `tests/regression/gtk/run.sh "$PWD/artifacts/regression/run.実行ID/old"` と展開先の絶対パスを渡します。物理入力は実機確認の手順で別途確認してください。
-
-### 実機でのデータ隔離
-
-- Linux ではテスト用の空ディレクトリを `XDG_DATA_HOME`、`XDG_CONFIG_HOME`、`XDG_CACHE_HOME` にそれぞれ指定します。検証用フォルダーで新規原稿を作り、書込禁止、復旧、再起動を試します。旧版で強制終了後に `$XDG_DATA_HOME/VerticalTextEditor` と原稿を退避します。復旧試験は同じ原稿パスにコピーを戻してから行います。
-- Android で既存インストールを保つときは専用 ID を使います。SDK、JDK と ADB の準備は[開発手順](development.md#android)を参照してください。以下は ARM64 用で、通常版の配布確認とは別に実行します。基準版ではコマンド中の `src/` を外します。
-
-```sh
-id=jp.karotte.verticaltexteditor.issue21
-dotnet build src/VerticalTextEditor.Android -c Debug -m:1 -t:SignAndroidPackage \
-  -p:ApplicationId="$id" -p:RuntimeIdentifier=android-arm64 \
-  -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
-adb install --no-incremental -r "src/VerticalTextEditor.Android/bin/Debug/net10.0-android/android-arm64/$id-Signed.apk"
-adb shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$id"
-```
-
-SAF ではテスト用の子フォルダーだけを選びます。テスト ID と署名を両版で一致させ、更新時もデータを保持します。ホーム移行・復帰、未保存でのプロセス終了と再起動、復旧キャンセル、復旧後の保存を確認します。権限失効の確認は、復旧可能なテスト専用 ID に限り、アプリの設定・復旧データを退避し、権限を解除した状態にコピーを戻して行います。個人のアプリデータや作品を使用しないでください。
-
 ## 実機確認の手順
+
+テスト専用のフォルダーと原稿を用意し、普段の作品や復旧データと分けてください。
 
 | 対象 | 確認操作 |
 | --- | --- |
@@ -113,15 +85,15 @@ SAF ではテスト用の子フォルダーだけを選びます。テスト ID 
 | T-16 タッチ選択（#1） | Android の縦書き・横書きで本文を長押しし、指を離しても選択が残ることを確認する。ハンドルで範囲を広げたり縮めたりして、コピー・貼り付けとルビの適用を試す。選択解除後にタップでのカーソル移動とスクロールも確認する。 |
 | T-17〜19 | ネットを切って保存まで試す。表示設定だけを変更して既存ファイルをバイト比較する。長編を末尾までスクロールし、編集とページ送りを確認する。 |
 
-## これまでの確認結果
+## 過去の個別テストの結果
 
-最新の [#21 の基準版・移行後の確認記録](refactoring.md) を参照してください。以下は **#21 着手以前の記録** です。
+以下は各機能の導入時に確認した範囲です。
 
 - **Zorin OS 18.2** の仮想 X11 画面で、WebKitGTK での起動、テスト用フォルダーの再開、日本語原稿の縦書きと装飾表示、ルビの親文字の途中への入力、Ctrl+S による実ファイル保存、Undo / Redo を確認しました。
-- **タッチパッドのピンチ（#18）** は Zorin OS の実機で、原稿だけが拡大・縮小することを確認しました。Zorin OS 18.2 の仮想 X11 画面でも WebKitGTK に `GDK_TOUCHPAD_PINCH` を送り、編集・閲覧ともに WebView の倍率が 1 倍に保たれることを確認しました。`tests/browser/reader.ts` では GTK から JavaScript への通知と Chromium のタッチパッド入力を模擬しています。Windows の WebView2 では未確認です。
-- **全画面表示（#8）** は仮想 X11 画面で通常と最大化の各状態からの切り替えと復元、マウス移動による操作バーの表示と自動非表示を確認しました。Chromium ではタップ、回転、見開き、閲覧位置の維持を検査しました。Android の戻る操作は WebView 側の受信を模擬しており、実機でのシステムバーと戻る操作は未確認です。
+- **タッチパッドのピンチ（#18）** は Zorin OS の実機で、原稿だけが拡大・縮小することを確認しました。Zorin OS 18.2 の仮想 X11 画面でも WebKitGTK に `GDK_TOUCHPAD_PINCH` を送り、編集・閲覧ともに WebView の倍率が 1 倍に保たれることを確認しました。`tests/browser/reader.ts` では GTK から JavaScript への通知と Chromium のタッチパッド入力を模擬しています。
+- **全画面表示（#8）** は仮想 X11 画面で通常と最大化の各状態からの切り替えと復元、マウス移動による操作バーの表示と自動非表示を確認しました。Chromium ではタップ、回転、見開き、閲覧位置の維持を検査しました。このテストでは Android の戻る操作を WebView 側で模擬しました。
 - **T-04 は一部未達です。** Fcitx5 + Mozc に xdotool でキーを送る試験では、左の空白をクリックして通常の本文に「日本桜」と入力し、↑ を 2 回押して「日A本桜」に編集・保存できました。ルビの親文字の途中では「日本」が異なる文字列で確定する場合があります。実キーボードでの再現性と原因は未確定です。
 - 縦書きの「タワー」、鉤括弧、句読点、三点リーダー、ダッシュと、ダーク・ベージュの表示を仮想画面で確認しました。
 - **ダッシュと三点リーダー（#9）** は Zorin OS の WebKitGTK と Chromium で、縦書き・横書きの編集・閲覧を確認しました。5 字詰めで同じ種類の二倍ダッシュが次ページにまとまって移りました。Chromium のモバイル表示でも画面回転前後の配置を確認しました。Windows と Android の実機での表示は未確認です。
 - **Chromium** の開発者プロトコルを使った変換・確定の模擬テストは通過しました。自動保存の間隔より長く変換候補を表示しても、確定前の文字は保存されませんでした。
-- **Windows x64** はクロス発行と ZIP の検査まで、**Android** は APK のビルドと署名検証までです。両 OS での起動・入力・描画、タッチ、Android のストレージ権限とライフサイクル、ネットワーク遮断時の全操作、長時間の執筆は未検証です。
+- 配布物は Windows x64 のクロス発行と ZIP 検査、Android の APK ビルドと署名検証を行いました。

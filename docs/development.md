@@ -100,14 +100,14 @@ JAVA_TOOL_OPTIONS='-XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2 -XX:+UseSe
 - `src/VerticalTextEditor/Views/MainView.axaml.cs` が NativeWebView の初期化と OS の画面操作を行います。`Bridge/EditorBridge.cs` が要求の振り分けと応答、`Sessions/EditorSession.cs` がフォルダーとセッションの操作を担います。原稿はテキストとして受け渡し、ワークスペースの HTML やスクリプトを読み込みません。
 - `src/VerticalTextEditor/Storage` に共通のファイル操作、ローカルファイル処理、設定と復旧データの処理があります。Android は [StorageProvider](https://docs.avaloniaui.net/docs/services/storage/storage-provider) と [ブックマーク](https://docs.avaloniaui.net/docs/services/storage/bookmarks) で選択したツリーに `DocumentsContract` でアクセスします。権限が失効した場合は再選択してください。改名・移動はプロバイダーによって拒否される場合があります。
 
-`src/` 以下に製品を置き、`scripts/` はバンドル処理、`tools/` はフォント生成、`tests/` はエディター単体・ブラウザー・ストレージ・ツール・回帰検証を管理します。以前の手動コマンドのうち、プロジェクトを直接参照するものには `src/` を付けてください。`./build.sh` と npm コマンドはルートで実行できます。
+`src/` 以下に製品を置き、`scripts/` はバンドル処理、`tools/` はフォント生成、`tests/` はエディター単体・ブラウザー・ストレージ・ツール・回帰検証を管理します。`./build.sh` と npm コマンドはルートで実行できます。
 
 エディターの型検査はブラウザーの標準 API のみを含む `tsconfig.json`、テストとビルドの型検査は Node の型を追加する `tsconfig.tests.json` に分けています。両方を `npm run typecheck` で検査できます。`npm run build` と MSBuild の BundleEditor はバンドルのみです。Node 24 のネイティブ型消去を利用するため、実行時コードが必要な TypeScript 専用構文は無効です。
 
 - `Editor/app.ts` が初期化、アクティブなビュー、編集・閲覧の切り替え、ファイル変更時の操作禁止を調整します。
 - `editing.ts` が ProseMirror との同期と IME 変換を担当し、`model.ts` が原稿記法と装飾を扱います。`document.ts` の Tab は現在・書込中・保存済みの原稿を区別します。`documents.ts` はタブ一覧、終了確認と復旧を管理します。
 - `reader.ts` が計測の世代と見開き、`pages.ts` が文字の実測、`layout.ts` が判型の計算を担当します。`workspace.ts` はツリーの展開とファイル操作、`search.ts` は検索のキャンセル、`settings.ts` は組版設定を担当します。
-- `contracts.ts` と `bridge.ts` に操作の型と応答の対応付けを集約しました。[通信契約と比較条件](refactoring.md)に詳細があります。
+- [contracts.ts](../src/VerticalTextEditor/Editor/contracts.ts) が操作ごとの要求と応答の型を定義し、[bridge.ts](../src/VerticalTextEditor/Editor/bridge.ts) が要求 ID と応答を対応付けます。
 
 ## 執筆操作の実装方針
 
