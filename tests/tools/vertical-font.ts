@@ -71,7 +71,7 @@ function checkFont(file: string, name: string, ...args: string[]) {
   execFileSync('dotnet', [...project, '--', ...args, '--output', output], { stdio: 'inherit' })
   const generated = readFileSync(output)
   const font = tables(generated)
-  const reference = tables(readFileSync('VerticalTextEditor/Editor/' + file))
+  const reference = tables(readFileSync('src/VerticalTextEditor/Editor/' + file))
   const map = mappings(font.cmap)
   assert.deepEqual(map, mappings(reference.cmap))
   if (name === 'TsuzuriVertical') {

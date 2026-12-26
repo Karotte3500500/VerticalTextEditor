@@ -18,7 +18,7 @@ try {
   const page = await browser.newPage()
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.setContent(await readFile(process.argv[2] || 'VerticalTextEditor/obj/Editor.html', 'utf8'))
+  await page.setContent(await readFile(process.argv[2] || 'src/VerticalTextEditor/obj/Editor.html', 'utf8'))
   await page.evaluate(async () => {
     const files = new Map([['A.txt', '雪'], ['B.txt', '月']])
     const items = () => Array.from(files.keys(), name => ({name, folder:false}))

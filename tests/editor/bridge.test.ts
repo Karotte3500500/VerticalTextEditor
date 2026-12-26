@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createBridge } from '../VerticalTextEditor/Editor/bridge.ts'
+import { createBridge } from '../../src/VerticalTextEditor/Editor/bridge.ts'
 
 test('操作順に ID を発行し、逆順・重複・未知 ID の応答でも要求を混同しない', async () => {
   const sent: unknown[] = []

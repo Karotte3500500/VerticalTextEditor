@@ -19,9 +19,9 @@ cp -r "$out/data" "$out/seed"
 storage "$old" save
 mv "$out/data" "$out/expected"
 cp -r "$out/seed" "$out/data"
-storage "$PWD" save
+storage "$PWD/src" save
 diff -r "$out/expected" "$out/data"
 storage "$old" verify
-node tests/workspace.ts "$old/VerticalTextEditor/obj/Editor.html"
-node tests/workspace.ts
-node tests/regression/compare.ts "$old/VerticalTextEditor/obj/Editor.html" VerticalTextEditor/obj/Editor.html "$out/results"
+node tests/browser/workspace.ts "$old/VerticalTextEditor/obj/Editor.html"
+node tests/browser/workspace.ts
+node tests/regression/compare.ts "$old/VerticalTextEditor/obj/Editor.html" src/VerticalTextEditor/obj/Editor.html "$out/results"

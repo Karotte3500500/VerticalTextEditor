@@ -55,9 +55,8 @@ prepare_android() {
 
 run_tests() {
   printf '\nテストを実行しています。\n'
-  npm run typecheck
   npm test
-  dotnet run --project tests/StorageTests.csproj
+  dotnet run --project tests/storage/StorageTests.csproj
 
   local browser
   if [[ -z ${CHROME:-} ]]; then
@@ -72,18 +71,18 @@ run_tests() {
     fail "必須の Chromium 系ブラウザーが見つかりません。CHROME を指定してください。"
   fi
   [[ -x $CHROME ]] || fail "CHROME に指定されたブラウザーを実行できません ($CHROME)。"
-  node tests/browser.ts
-  node tests/workspace.ts
-  node tests/interaction.ts
-  node tests/reader.ts
-  node tests/symbols.ts
-  node tests/vertical-font.ts
+  node tests/browser/browser.ts
+  node tests/browser/workspace.ts
+  node tests/browser/interaction.ts
+  node tests/browser/reader.ts
+  node tests/browser/symbols.ts
+  node tests/tools/vertical-font.ts
 }
 
 publish_desktop() {
   local rid=$1 archive="VerticalTextEditor-$1.zip"
   printf '\n%s 版を発行しています。\n' "$rid"
-  dotnet publish VerticalTextEditor.Desktop -c Release -r "$rid" \
+  dotnet publish src/VerticalTextEditor.Desktop -c Release -r "$rid" \
     --self-contained false -o "$work/$rid"
   (cd "$work" && zip -qr "$archive" "$rid" && unzip -tq "$archive")
 
@@ -97,11 +96,11 @@ publish_desktop() {
 }
 
 build_android() {
-  local apk=VerticalTextEditor.Android/bin/Debug/net10.0-android/jp.karotte.verticaltexteditor-Signed.apk
+  local apk=src/VerticalTextEditor.Android/bin/Debug/net10.0-android/jp.karotte.verticaltexteditor-Signed.apk
   local name=VerticalTextEditor-debug.apk
   printf '\nAndroid デバッグ版をビルドしています。\n'
   JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2 -XX:+UseSerialGC}" \
-    dotnet build VerticalTextEditor.Android -c Debug -m:1 -t:SignAndroidPackage \
+    dotnet build src/VerticalTextEditor.Android -c Debug -m:1 -t:SignAndroidPackage \
       -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
   cp -- "$apk" "$work/$name"
   "$apksigner" verify --print-certs "$work/$name"
@@ -136,6 +135,7 @@ if [[ package-lock.json -nt node_modules/.package-lock.json || package.json -nt 
    ! npm ls --depth=0 --offline >/dev/null 2>&1; then
   npm ci --prefer-offline --no-audit --no-fund
 fi
+npm run typecheck
 npm run build
 if [[ ${2:-} != --skip-tests ]]; then
   run_tests

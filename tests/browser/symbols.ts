@@ -1,9 +1,9 @@
-import type { Settings } from '../VerticalTextEditor/Editor/contracts.ts'
+import type { Settings } from '../../src/VerticalTextEditor/Editor/contracts.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
-const html = await readFile('VerticalTextEditor/obj/Editor.html', 'utf8')
+const html = await readFile('src/VerticalTextEditor/obj/Editor.html', 'utf8')
 const browser = await chromium.launch({ executablePath: process.env.CHROME })
 const page = await browser.newPage({ viewport: { width: 1150, height: 930 } })
 const errors: string[] = []

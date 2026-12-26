@@ -8,7 +8,7 @@ page.setDefaultTimeout(40000)
 const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => console.log(m.text()))
-const html = await readFile('VerticalTextEditor/obj/Editor.html', 'utf8')
+const html = await readFile('src/VerticalTextEditor/obj/Editor.html', 'utf8')
 try {
   await page.setContent(html)
   await page.evaluate(() => {

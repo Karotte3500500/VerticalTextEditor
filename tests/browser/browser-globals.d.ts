@@ -1,4 +1,4 @@
-import type { Settings } from '../VerticalTextEditor/Editor/contracts.ts'
+import type { Settings } from '../../src/VerticalTextEditor/Editor/contracts.ts'
 
 declare global {
   interface Window {

@@ -6,7 +6,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME })
 const page = await browser.newPage({ viewport: { width: 1120, height: 960 } })
 const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))
-const html = await readFile('VerticalTextEditor/obj/Editor.html', 'utf8')
+const html = await readFile('src/VerticalTextEditor/obj/Editor.html', 'utf8')
 const key = (name: string) => page.keyboard.press(name)
 const click = (selector: string) => page.locator(selector).click()
 const caret = () =>

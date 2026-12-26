@@ -5,7 +5,7 @@ project=tests/regression/gtk
 mkdir -p artifacts/regression
 out=$(mktemp -d "$PWD/artifacts/regression/gtk.XXXXXXXX")
 echo "$out"
-dotnet build "$project" -p:ProductRoot="${1:-$PWD}"
+dotnet build "$project" -p:ProductRoot="${1:-$PWD/src}"
 export XDG_DATA_HOME="$out/data" XDG_CACHE_HOME="$out/cache" XDG_CONFIG_HOME="$out/config"
 mkdir -p "$XDG_DATA_HOME/VerticalTextEditor" "$out/work"
 printf '"%s"' "$out/work" > "$XDG_DATA_HOME/VerticalTextEditor/recent.json"

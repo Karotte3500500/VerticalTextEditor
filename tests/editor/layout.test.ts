@@ -7,7 +7,7 @@ import {
   pageRatio,
   paperBox,
   validRatio,
-} from '../VerticalTextEditor/Editor/layout.ts'
+} from '../../src/VerticalTextEditor/Editor/layout.ts'
 
 const settings = { vertical: true, chars: 40, lines: 16 }
 test('旧設定は文庫判、カスタムは正の幅と高さを使う', () => {

@@ -4,11 +4,11 @@
     "target": "ES2023",
     "module": "NodeNext",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"],
+    "types": [],
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["VerticalTextEditor/Editor/**/*.ts", "tests/**/*.ts", "build.ts"]
+  "include": ["src/VerticalTextEditor/Editor/**/*.ts"]
 }

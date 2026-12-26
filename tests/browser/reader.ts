@@ -1,11 +1,11 @@
 import type { CDPSession } from 'playwright-core'
-import type { Settings } from '../VerticalTextEditor/Editor/contracts.ts'
+import type { Settings } from '../../src/VerticalTextEditor/Editor/contracts.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME })
-const html = await readFile('VerticalTextEditor/obj/Editor.html', 'utf8')
+const html = await readFile('src/VerticalTextEditor/obj/Editor.html', 'utf8')
 const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, hasTouch: true })
 page.setDefaultTimeout(15000)
 const errors: string[] = []

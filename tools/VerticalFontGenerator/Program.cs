@@ -28,7 +28,7 @@ try
         FontKind.Upright => ("symbols-vertical.woff", "TsuzuriUpright"),
         _ => ("vertical.woff", "TsuzuriVertical"),
     };
-    output ??= Path.Combine("VerticalTextEditor", "Editor", filename);
+    output ??= Path.Combine("src", "VerticalTextEditor", "Editor", filename);
     if (Path.GetFullPath(input) == Path.GetFullPath(output))
         throw new ArgumentException("入力と出力には別のファイルを指定してください。");
     if (!File.Exists(input)) throw new FileNotFoundException($"入力フォントがありません: {input}");

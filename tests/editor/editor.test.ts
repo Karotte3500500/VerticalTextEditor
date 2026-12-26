@@ -1,5 +1,5 @@
 import type { Transaction } from 'prosemirror-state'
-import type { WriteFile } from '../VerticalTextEditor/Editor/contracts.ts'
+import type { WriteFile } from '../../src/VerticalTextEditor/Editor/contracts.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TextSelection } from 'prosemirror-state'
@@ -11,9 +11,9 @@ import {
   decorate,
   annotationRange,
   matches,
-} from '../VerticalTextEditor/Editor/model.ts'
-import { Tab } from '../VerticalTextEditor/Editor/document.ts'
-import { pageBounds, pageRange } from '../VerticalTextEditor/Editor/pages.ts'
+} from '../../src/VerticalTextEditor/Editor/model.ts'
+import { Tab } from '../../src/VerticalTextEditor/Editor/document.ts'
+import { pageBounds, pageRange } from '../../src/VerticalTextEditor/Editor/pages.ts'
 
 const sample = '｜狐塚雪《こづかゆき》と雪《ゆき》、奇跡［＃「奇跡」に傍点］の12［＃「12」は縦中横］'
 test('本文と読みを分離し、原稿の記法を保持する', () => {

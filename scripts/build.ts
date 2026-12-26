@@ -3,9 +3,9 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 import { fileURLToPath } from 'node:url'
-const base = fileURLToPath(new URL('.', import.meta.url))
-const dir = base + 'VerticalTextEditor/Editor/'
-const dest = process.argv[2] || 'VerticalTextEditor/obj/Editor.html'
+const base = fileURLToPath(new URL('../', import.meta.url))
+const dir = base + 'src/VerticalTextEditor/Editor/'
+const dest = process.argv[2] || 'src/VerticalTextEditor/obj/Editor.html'
 const read = (file: string) => readFile(dir + file, 'utf8')
 const result = await build({
   entryPoints: [dir + 'app.ts'],
