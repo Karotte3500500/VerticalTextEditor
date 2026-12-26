@@ -27,8 +27,7 @@ export function mountEditor(tab: Tab, { keydown, active, editable, changed }: Ed
       compositionstart: () => {
         composing = true
         beforeComposition = tab.state.doc
-        if (tab.backupTimer) tab.backup(call)
-        tab.stop()
+        tab.pauseForComposition(call)
         return false
       },
       compositionend: () => {

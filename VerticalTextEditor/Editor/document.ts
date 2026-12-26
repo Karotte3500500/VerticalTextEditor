@@ -7,14 +7,14 @@ export class Tab {
   path: string
   format: Pick<Manuscript, 'bom' | 'newline'>
   state: EditorState
-  saved: Node | null
-  writing?: Node | null
+  private saved: Node | null
+  private writing?: Node | null
   pending: Promise<void> | null
   page: number
   scroll: [number, number]
   failed: boolean
-  backupTimer?: ReturnType<typeof setTimeout> | null
-  saveTimer?: ReturnType<typeof setTimeout>
+  private backupTimer?: ReturnType<typeof setTimeout> | null
+  private saveTimer?: ReturnType<typeof setTimeout>
 
   constructor(path: string, file: Manuscript, recovered = false) {
     this.path = path
@@ -34,14 +34,23 @@ export class Tab {
     return { ...this.format, text: serialize(doc) }
   }
 
-  stop() {
-    clearTimeout(this.backupTimer ?? undefined)
-    this.backupTimer = null
+  pauseForComposition(call: WriteFile) {
+    if (this.backupTimer) void this.backup(call)
+    this.stop()
+  }
+
+  cancelAutosave() {
     clearTimeout(this.saveTimer)
   }
 
+  stop() {
+    clearTimeout(this.backupTimer ?? undefined)
+    this.backupTimer = null
+    this.cancelAutosave()
+  }
+
   schedule(call: WriteFile, autosave: boolean, save: (tab: Tab) => void) {
-    clearTimeout(this.saveTimer)
+    this.cancelAutosave()
     this.backupTimer ??= setTimeout(() => this.backup(call), 300)
     if (autosave) this.saveTimer = setTimeout(() => save(this), 2200)
   }

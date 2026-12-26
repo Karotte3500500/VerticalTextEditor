@@ -73,6 +73,7 @@ run_tests() {
   fi
   [[ -x $CHROME ]] || fail "CHROME に指定されたブラウザーを実行できません ($CHROME)。"
   node tests/browser.ts
+  node tests/workspace.ts
   node tests/interaction.ts
   node tests/reader.ts
   node tests/symbols.ts

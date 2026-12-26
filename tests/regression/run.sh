@@ -22,4 +22,6 @@ cp -r "$out/seed" "$out/data"
 storage "$PWD" save
 diff -r "$out/expected" "$out/data"
 storage "$old" verify
+node tests/workspace.ts "$old/VerticalTextEditor/obj/Editor.html"
+node tests/workspace.ts
 node tests/regression/compare.ts "$old/VerticalTextEditor/obj/Editor.html" VerticalTextEditor/obj/Editor.html "$out/results"

@@ -7,7 +7,10 @@ import { chromium, type Page } from 'playwright-core'
 const [baseline, candidate, output, mode] = process.argv.slice(2)
 assert(baseline && candidate && output && process.env.CHROME, 'Specify old HTML, new HTML, output directory and CHROME')
 const versions = await Promise.all([baseline, candidate].map(file => readFile(file, 'utf8')))
-const browser = await chromium.launch({ executablePath: process.env.CHROME })
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME,
+  args: ['--disable-partial-raster'],
+})
 const sample = [
   'タワー「雪」――……。｜東京《とうきょう》と奇跡［＃「奇跡」に傍点］12［＃「12」は縦中横］',
   '', '雪'.repeat(39) + '、雪。「空」', '［＃未対応］<script>bad()</script>',
@@ -97,13 +100,14 @@ async function scenario(html: string, dir: string, theme: string) {
     await backedUp(1)
     await record('marked')
     await click('#undo')
+    await backedUp(2)
     await record('undo')
     await click('#redo')
-    await backedUp(2)
+    await backedUp(3)
     await record('redo')
     await press('Control+End')
     await page.keyboard.insertText('追記')
-    await backedUp(3)
+    await backedUp(4)
     await click('#tree [title="B.md"]')
     await record('other')
     await click('#tree [title="A.txt"]')
