@@ -10,10 +10,10 @@
 
 ```sh
 npm ci
-dotnet run --project VerticalTextEditor.Desktop
+dotnet run --project src/VerticalTextEditor.Desktop
 ```
 
-Android 端末で試すには、[Android 版のビルド手順](docs/development.md#android)に沿って APK をインストールしてください。Windows 版と Android 版は[実機での動作が未確認](docs/testing.md#これまでの確認結果)です。
+Android 端末で試すには、[Android 版のビルド手順](docs/development.md#android)に沿って APK をインストールしてください。
 
 ## 実行ファイルを作る
 
@@ -42,3 +42,7 @@ Zorin OS で[ビルド環境](docs/development.md#ビルド)を準備し、リ�
 - [使い方](docs/usage.md) — 装飾、判型、ショートカット、検索、保存と復旧
 - [開発とビルド](docs/development.md) — 実行環境、配布用ビルド、プロジェクト構成、実装方針
 - [テストと動作確認](docs/testing.md) — 自動テスト、実機での確認手順、既知の問題と未検証の項目
+
+## リファクタリング記録
+
+- [#21　TypeScript 移行と責務の分離](docs/refactoring/21-typescript/README.md) — 変更箇所、検証結果、再実行手順、制約
