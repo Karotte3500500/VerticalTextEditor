@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="regression/**/*.cs" />
     <Compile Include="../VerticalTextEditor/Storage/*.cs" />
     <Compile Include="../VerticalTextEditor/Views/EditorNavigation.cs" />
   </ItemGroup>

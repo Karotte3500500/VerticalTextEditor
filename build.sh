@@ -68,14 +68,14 @@ run_tests() {
     done
   fi
   if [[ -z ${CHROME:-} ]]; then
-    printf '注意  Chromium 系ブラウザーが見つからないため、ブラウザーテストを省略します。CHROME で指定できます。\n' >&2
-    return
+    fail "必須の Chromium 系ブラウザーが見つかりません。CHROME を指定してください。"
   fi
   [[ -x $CHROME ]] || fail "CHROME に指定されたブラウザーを実行できません ($CHROME)。"
   node tests/browser.mjs
   node tests/interaction.mjs
   node tests/reader.mjs
   node tests/symbols.mjs
+  node tests/vertical-font.mjs
 }
 
 publish_desktop() {
