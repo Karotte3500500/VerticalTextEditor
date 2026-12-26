@@ -4,7 +4,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME })
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME,
+  // Reproduce the space taken by Windows scrollbars while leaving fullscreen.
+  ignoreDefaultArgs: ['--hide-scrollbars'],
+})
 const html = await readFile('src/VerticalTextEditor/obj/Editor.html', 'utf8')
 const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, hasTouch: true })
 page.setDefaultTimeout(15000)
@@ -126,6 +130,15 @@ async function checkSpread(...[left, right]: string[]) {
 try {
   const a6 = 105 / 148
   await open({})
+  const originalSize = await checkPage(a6, 0, 15)
+  await click('#fullscreen')
+  await resize(1920, 1080)
+  await page.mouse.move(960, 540)
+  await click('#fullscreen')
+  await resize(1200, 900)
+  assert.equal(await page.textContent('#notice'), '')
+  assert.deepEqual(await checkPage(a6, 0, 15), originalSize)
+
   const handle = page.getByRole('separator', { name: 'サイドバーの幅' })
   const sidebarWidth = async () => (await page.locator('#sidebar').boundingBox())!.width
   assert.equal(await sidebarWidth(), 255)
@@ -328,6 +341,7 @@ try {
     await page.keyboard.press('Escape')
     assert.equal(await page.locator('#sidebar').isVisible(), vertical)
     await checkSpread(...(vertical ? ['3', '2'] : ['2', '3']))
+    assert.equal(await page.textContent('#notice'), '')
     await click('#fullscreen')
     assert(await page.locator('#pages').isHidden())
     await page.mouse.move(560, 450)
@@ -338,6 +352,7 @@ try {
     await page.keyboard.press('F11')
     await click('#single')
     await ready(3)
+    assert.equal(await page.textContent('#notice'), '')
     assert(await page.evaluate(() => window.firstLine === document.querySelector('#book p')))
     assert.equal(await page.locator('#sidebar').isVisible(), vertical)
     assert.deepEqual(await page.evaluate(() => window.fullscreenRequests), [true, false, true, false])

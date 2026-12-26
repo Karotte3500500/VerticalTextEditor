@@ -48,12 +48,17 @@ export function createReader(
     if (mobile) updatePageMode()
   })
 
-  // Resize only the finished pages, including when the sidebar opens or closes.
-  let readerArea: DOMRectReadOnly | undefined
+  // Fitting the page can remove temporary scrollbars after leaving fullscreen.
+  // Observe the stable outer box and subtract the reader's symmetric padding.
+  let readerArea: { width: number; height: number } | undefined
   new ResizeObserver(([entry]) => {
-    readerArea = entry.contentRect
+    const { inlineSize, blockSize } = entry.borderBoxSize[0]
+    readerArea = {
+      width: Math.max(0, inlineSize - 2 * entry.contentRect.x),
+      height: Math.max(0, blockSize - 2 * entry.contentRect.y),
+    }
     fitPage()
-  }).observe($('reader'))
+  }).observe($('reader'), { box: 'border-box' })
 
   function fitPage(alignToStart = true) {
     if (!isReading() || !paper || !readerArea?.width || !readerArea.height) return
