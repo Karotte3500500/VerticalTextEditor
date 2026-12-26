@@ -1,26 +1,29 @@
+import type { EditorView } from 'prosemirror-view'
+import type { Settings } from './contracts.ts'
+interface Line { cross: number; stops: { pos: number; at: number }[] }
 import { TextSelection } from 'prosemirror-state'
 
 const segmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' })
 
 // Coordinates follow the reading order: down the column, then to the left.
 // Work in viewport coordinates so the same hit test works after scrolling.
-function axes(vertical, rect) {
+function axes(vertical: boolean, rect: DOMRect) {
   return vertical
     ? { cross: -(rect.left + rect.right) / 2, start: rect.top, end: rect.bottom }
     : { cross: (rect.top + rect.bottom) / 2, start: rect.left, end: rect.right }
 }
 
-function linesOf(view, index, vertical, leading) {
+function linesOf(view: EditorView, index: number, vertical: boolean, leading: number) {
   const p = view.dom.children[index]
   const start = view.posAtDOM(p, 0)
   const bounds = p.getBoundingClientRect()
   const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
-  const lines = []
+  const lines: Line[] = []
   let pos = start
   while (walker.nextNode()) {
-    const node = walker.currentNode
-    if (node.parentElement.closest('rt')) continue
+    const node = walker.currentNode as Text
+    if (node.parentElement!.closest('rt')) continue
     for (const { index, segment } of segmenter.segment(node.data)) {
       range.setStart(node, index)
       range.setEnd(node, index + segment.length)
@@ -39,11 +42,11 @@ function linesOf(view, index, vertical, leading) {
   return [{ cross: box.cross, stops: [{ pos, at: box.start }] }]
 }
 
-const nearest = (items, value, key) =>
+const nearest = <K extends string, T extends Record<K, number>>(items: T[], value: number, key: K) =>
   items.reduce((a, b) => (Math.abs(a[key] - value) < Math.abs(b[key] - value) ? a : b))
 
-export function caretControls(scroll, getView, settings, getScale) {
-  let goal, previous, down
+export function caretControls(scroll: HTMLElement, getView: () => EditorView | null, settings: Settings, getScale: () => number) {
+  let goal: number | undefined, previous: TextSelection | undefined, down: PointerEvent | undefined
   const leading = () => Math.round(settings.size * settings.spacing) * getScale()
   function reset() {
     goal = previous = undefined
@@ -89,7 +92,7 @@ export function caretControls(scroll, getView, settings, getScale) {
         else low = mid + 1
       }
       const line = nearest(linesOf(view, low, vertical, leading()), cross, 'cross')
-      const end = line.stops.at(-1)
+      const end = line.stops.at(-1)!
       if (along < end.at && line.stops.length > 1) return
       pos = end.pos
     }
@@ -97,7 +100,7 @@ export function caretControls(scroll, getView, settings, getScale) {
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)).scrollIntoView())
   })
 
-  function keydown(view, event) {
+  function keydown(view: EditorView, event: KeyboardEvent) {
     const key = event.key
     if (
       !settings.vertical ||
@@ -135,7 +138,7 @@ export function caretControls(scroll, getView, settings, getScale) {
       } else if (!forward && offset === 0) {
         if (index > 0) pos -= 2
       } else {
-        const part = segmenter.segment(text).containing(forward ? offset : offset - 1)
+        const part = segmenter.segment(text).containing(forward ? offset : offset - 1)!
         pos = $head.start() + part.index + (forward ? part.segment.length : 0)
       }
     } else {
@@ -143,7 +146,7 @@ export function caretControls(scroll, getView, settings, getScale) {
       const i = lines.findLastIndex((line) => line.stops[0].pos <= head)
       const stop = lines[i].stops.find((s) => s.pos === head)
       goal ??= stop?.at ?? lines[i].stops[0].at
-      let target = lines[i + step]
+      let target: Line | undefined = lines[i + step]
       if (!target && index + step >= 0 && index + step < doc.childCount) {
         target = linesOf(view, index + step, true, leading()).at(forward ? 0 : -1)
       }

@@ -1,25 +1,26 @@
-import { $, call, notify } from './ui.js'
+import type { Settings } from './contracts.ts'
+import { $, call, notify } from './ui.ts'
 
 const initial = 255
 const minimum = 200
 const maximum = 560
 const manuscriptMinimum = 480
 
-export function setupSidebarResize(settings) {
+export function setupSidebarResize(settings: Settings) {
   const sidebar = $('sidebar')
   const handle = $('sidebarResize')
-  let drag
-  let width
+  let drag: { id: number; x: number; width: number } | null = null
+  let width: number
   if (!Number.isFinite(settings.sidebarWidth)) settings.sidebarWidth = initial
-  handle.setAttribute('aria-valuemin', minimum)
+  handle.setAttribute('aria-valuemin', String(minimum))
 
   // A smaller window temporarily limits the displayed width, not the saved preference.
-  function display(value) {
+  function display(value: number) {
     const limit = Math.max(minimum, Math.min(maximum, window.innerWidth - manuscriptMinimum))
     width = Math.max(minimum, Math.min(limit, Math.round(value)))
     sidebar.style.setProperty('--sidebar-width', width + 'px')
-    handle.setAttribute('aria-valuemax', limit)
-    handle.setAttribute('aria-valuenow', width)
+    handle.setAttribute('aria-valuemax', String(limit))
+    handle.setAttribute('aria-valuenow', String(width))
     handle.setAttribute('aria-valuetext', width + ' ピクセル')
   }
 
@@ -31,7 +32,7 @@ export function setupSidebarResize(settings) {
 
   function restore() {
     drag = null
-    display(settings.sidebarWidth)
+    display(settings.sidebarWidth!)
   }
   restore()
   window.addEventListener('resize', restore)
@@ -59,7 +60,7 @@ export function setupSidebarResize(settings) {
   }
   handle.onkeydown = (event) => {
     if (drag || event.isComposing) return
-    const next = { ArrowLeft: width - 10, ArrowRight: width + 10, Home: minimum, End: maximum, Enter: initial }
+    const next: Record<string, number> = { ArrowLeft: width - 10, ArrowRight: width + 10, Home: minimum, End: maximum, Enter: initial }
     if (!Object.hasOwn(next, event.key)) return
     event.preventDefault()
     const previous = width

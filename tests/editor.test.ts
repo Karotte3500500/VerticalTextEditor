@@ -1,3 +1,5 @@
+import type { Transaction } from 'prosemirror-state'
+import type { WriteFile } from '../VerticalTextEditor/Editor/contracts.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { TextSelection } from 'prosemirror-state'
@@ -9,9 +11,9 @@ import {
   decorate,
   annotationRange,
   matches,
-} from '../VerticalTextEditor/Editor/model.js'
-import { Tab } from '../VerticalTextEditor/Editor/document.js'
-import { pageBounds, pageRange } from '../VerticalTextEditor/Editor/pages.js'
+} from '../VerticalTextEditor/Editor/model.ts'
+import { Tab } from '../VerticalTextEditor/Editor/document.ts'
+import { pageBounds, pageRange } from '../VerticalTextEditor/Editor/pages.ts'
 
 const sample = '｜狐塚雪《こづかゆき》と雪《ゆき》、奇跡［＃「奇跡」に傍点］の12［＃「12」は縦中横］'
 test('本文と読みを分離し、原稿の記法を保持する', () => {
@@ -40,7 +42,7 @@ test('別段落の注記と改行を維持する', () => {
 })
 test('装飾変更、解除、履歴、対象文字編集', () => {
   let s = createState('奇跡')
-  const dispatch = (tr) => {
+  const dispatch = (tr: Transaction) => {
     s = s.apply(tr)
   }
   dispatch(s.tr.setSelection(TextSelection.create(s.doc, 1, 3)))
@@ -72,26 +74,26 @@ test('見開きは先頭と偶数ページで終わる末尾を単独で表示�
   assert.deepEqual(pageRange(5, 6, true), [5, 5])
 })
 test('自動保存中の編集は未保存のまま残り、次の保存と競合しない', async () => {
-  const tab = new Tab('a.txt', { text: '初' })
-  const releases = [],
-    writes = []
-  const call = (_, msg) =>
-    new Promise((resolve) => {
+  const tab = new Tab('a.txt', { text: '初', bom: false, newline: '\n' })
+  const releases: (() => void)[] = [],
+    writes: string[] = []
+  const call: WriteFile = (_, msg) =>
+    new Promise<void>((resolve) => {
       writes.push(msg.file.text)
       releases.push(resolve)
     })
-  const edit = (text) =>
+  const edit = (text: string) =>
     (tab.state = tab.state.apply(tab.state.tr.insertText(text, tab.state.doc.content.size - 1)))
   edit('稿')
   const one = tab.save(call, () => {})
   edit('二')
   const two = tab.save(call, () => {})
   assert.deepEqual(writes, ['初稿'])
-  releases.shift()()
+  releases.shift()!()
   await one
   assert(tab.dirty)
   assert.deepEqual(writes, ['初稿', '初稿二'])
-  releases.shift()()
+  releases.shift()!()
   await two
   assert(!tab.dirty)
   edit('三')

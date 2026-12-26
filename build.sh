@@ -55,6 +55,7 @@ prepare_android() {
 
 run_tests() {
   printf '\nテストを実行しています。\n'
+  npm run typecheck
   npm test
   dotnet run --project tests/StorageTests.csproj
 
@@ -71,11 +72,11 @@ run_tests() {
     fail "必須の Chromium 系ブラウザーが見つかりません。CHROME を指定してください。"
   fi
   [[ -x $CHROME ]] || fail "CHROME に指定されたブラウザーを実行できません ($CHROME)。"
-  node tests/browser.mjs
-  node tests/interaction.mjs
-  node tests/reader.mjs
-  node tests/symbols.mjs
-  node tests/vertical-font.mjs
+  node tests/browser.ts
+  node tests/interaction.ts
+  node tests/reader.ts
+  node tests/symbols.ts
+  node tests/vertical-font.ts
 }
 
 publish_desktop() {

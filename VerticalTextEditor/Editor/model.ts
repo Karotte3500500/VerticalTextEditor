@@ -1,3 +1,4 @@
+import type { Node } from 'prosemirror-model'
 import { Schema } from 'prosemirror-model'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { baseKeymap } from 'prosemirror-commands'
@@ -6,7 +7,10 @@ import { keymap } from 'prosemirror-keymap'
 
 // The identity keeps two adjacent annotations of the same type distinct.
 let nextId = 0
-const markAttrs = (kind, reading = '', short = false) => ({ kind, reading, short, id: ++nextId })
+export type AnnotationKind = 'ruby' | 'dots' | 'combine'
+export interface Hit { from: number; to: number; excerpt: string }
+interface AnnotationRange { from: number; to: number; reading?: string }
+const markAttrs = (kind: AnnotationKind, reading = '', short = false) => ({ kind, reading, short, id: ++nextId })
 export const schema = new Schema({
   nodes: {
     doc: { content: 'paragraph+' },
@@ -31,7 +35,7 @@ export const schema = new Schema({
       parseDOM: ['ruby', 'span'].map((tag) => ({
         tag: tag + '[data-annotation]',
         contentElement: tag === 'ruby' ? 'span' : undefined,
-        getAttrs: (dom) => JSON.parse(dom.dataset.annotation),
+        getAttrs: (dom: HTMLElement) => JSON.parse(dom.dataset.annotation!),
       })),
     },
   },
@@ -40,9 +44,9 @@ export const schema = new Schema({
 const kanji = /^[\p{Script=Han}々〆〇ヶ]+$/u
 const token =
   /｜([^｜《》［］]+)《([^《》［］]+)》|([\p{Script=Han}々〆〇ヶ]+)(?:《([^《》［］]+)》)?|［＃[^］]*(?:］|$)/gu
-function paragraph(line) {
-  const nodes = []
-  const add = (text, attrs) => {
+function paragraph(line: string) {
+  const nodes: Node[] = []
+  const add = (text: string, attrs?: ReturnType<typeof markAttrs>) => {
     if (text) nodes.push(schema.text(text, attrs ? [schema.mark('annotation', attrs)] : []))
   }
   let end = 0
@@ -67,16 +71,16 @@ function paragraph(line) {
   return schema.node('paragraph', null, nodes)
 }
 
-export function parse(text) {
+export function parse(text: string) {
   return schema.node('doc', null, text.split('\n').map(paragraph))
 }
 
-const cache = new WeakMap()
-function encodeLine(line) {
-  if (cache.has(line)) return cache.get(line)
+const cache = new WeakMap<Node, string>()
+function encodeLine(line: Node) {
+  if (cache.has(line)) return cache.get(line)!
   let output = ''
   line.forEach((node) => {
-    const text = node.text
+    const text = node.text!
     const a = node.marks[0]?.attrs
     if (!a) output += text
     else if (a.kind === 'ruby') {
@@ -88,14 +92,14 @@ function encodeLine(line) {
   return output
 }
 
-export function serialize(doc) {
-  const lines = []
+export function serialize(doc: Node) {
+  const lines: string[] = []
   doc.forEach((line) => lines.push(encodeLine(line)))
   return lines.join('\n')
 }
 
-export function matches(doc, query) {
-  const hits = []
+export function matches(doc: Node, query: string) {
+  const hits: Hit[] = []
   if (!query) return hits
   doc.forEach((line, pos) => {
     const text = line.textContent
@@ -109,17 +113,17 @@ export function matches(doc, query) {
   return hits
 }
 
-export function createState(text) {
+export function createState(text: string) {
   return EditorState.create({
     doc: parse(text),
     plugins: [history(), keymap({ 'Mod-z': undo, 'Mod-y': redo, 'Shift-Mod-z': redo }), keymap(baseKeymap)],
   })
 }
 
-export function annotationRange(state) {
+export function annotationRange(state: EditorState) {
   const { from, to, $from, $to } = state.selection
   if (!$from.sameParent($to)) throw Error('装飾は一つの段落内で選択してください。')
-  const found = []
+  const found: AnnotationRange[] = []
   $from.parent.forEach((node, offset) => {
     const start = $from.start() + offset,
       end = start + node.nodeSize
@@ -132,7 +136,7 @@ export function annotationRange(state) {
   return found[0] || { from, to }
 }
 
-export function decorate(state, range, kind, reading = '', base) {
+export function decorate(state: EditorState, range: AnnotationRange, kind: AnnotationKind | null, reading = '', base?: string) {
   let { from, to } = range
   const tr = closeHistory(state.tr).removeMark(from, to, schema.marks.annotation)
   if (kind === 'ruby' && base !== undefined && base !== state.doc.textBetween(from, to)) {

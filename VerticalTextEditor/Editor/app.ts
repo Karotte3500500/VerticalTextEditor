@@ -1,24 +1,26 @@
-import { symbolDecorations, wrapSymbols } from './symbols.js'
-import { caretControls } from './caret.js'
-import { manuscriptZoom } from './zoom.js'
-import { setupSidebarResize } from './sidebar.js'
-import { fullscreen, revealControls, setFullscreen } from './fullscreen.js'
+import type { Root, Entry, Settings } from './contracts.ts'
+import type { Hit, AnnotationKind } from './model.ts'
+import { symbolDecorations, wrapSymbols } from './symbols.ts'
+import { caretControls } from './caret.ts'
+import { manuscriptZoom } from './zoom.ts'
+import { setupSidebarResize } from './sidebar.ts'
+import { fullscreen, revealControls, setFullscreen } from './fullscreen.ts'
 import { EditorView } from 'prosemirror-view'
 import { DOMSerializer, Slice } from 'prosemirror-model'
 import { TextSelection } from 'prosemirror-state'
 import { undo, redo } from 'prosemirror-history'
-import { annotationRange, decorate, matches, parse, schema } from './model.js'
-import { $, button, call, dialog, element, icon, label, notify } from './ui.js'
-import { Tab } from './document.js'
-import { measure, pageRange, positionPage } from './pages.js'
-import { fitScale, formats, pageLayout, paperBox, readerDefaults, validRatio } from './layout.js'
+import { annotationRange, decorate, matches, parse, schema } from './model.ts'
+import { $, setDisabled, button, call, dialog, element, icon, label, notify } from './ui.ts'
+import { Tab } from './document.ts'
+import { measure, pageRange, positionPage } from './pages.ts'
+import { fitScale, formats, pageLayout, paperBox, readerDefaults, validRatio } from './layout.ts'
 
 const compact = window.matchMedia('(max-width:760px)')
 const small = () => compact.matches
-const leaf = (path) => path.slice(path.lastIndexOf('/') + 1)
-const parent = (path) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
-const join = (path, name) => (path ? path + '/' + name : name)
-const under = (file, path) => file === path || file.startsWith(path + '/')
+const leaf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+const parent = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+const join = (path: string, name: string) => (path ? path + '/' + name : name)
+const under = (file: string, path: string) => file === path || file.startsWith(path + '/')
 const defaults = {
   ...readerDefaults,
   theme: 'beige',
@@ -30,23 +32,23 @@ const defaults = {
   font: '',
   autosave: false,
 }
-const settings = { ...defaults }
-let root,
-  current,
-  view,
+const settings: Settings = { ...defaults }
+let root: Root | undefined,
+  current: Tab | undefined,
+  view: EditorView | null = null,
   reading = false,
   busy = false
-let tabs = [],
-  drafts = [],
+let tabs: Tab[] = [],
+  drafts: string[] = [],
   searchId = 0,
   selectedDir = ''
-let expanded = new Set(),
-  folders = new Map()
-let paper,
+let expanded = new Set<string>(),
+  folders = new Map<string, Entry[]>()
+let paper: ReturnType<typeof paperBox> | null = null,
   pageCuts = [0, 0],
   renderId = 0,
-  countTimer
-const byPath = (path) => tabs.find((t) => t.path === path)
+  countTimer: ReturnType<typeof setTimeout>
+const byPath = (path: string) => tabs.find((t) => t.path === path)
 const save = (tab = current) => {
   if (tab && (tab !== current || !view?.composing)) return tab.save(call, status)
 }
@@ -84,20 +86,20 @@ function status() {
           : '保存済み'
   $('status').classList.toggle('dirty', !!current?.dirty)
   $('filename').textContent = current?.path || ''
-  $('save').disabled = !current?.dirty || busy
-  $('mode').disabled = !current
+  setDisabled('save', !current?.dirty || busy)
+  setDisabled('mode', !current)
   $('tools').hidden = !current || reading
   $('empty').hidden = !!current
   $('hint').textContent = root
     ? '左の一覧から原稿を選ぶか、新しく作成できます。'
     : '原稿のフォルダーを開いて、執筆を始めましょう。'
   $('begin').textContent = root ? '新しい原稿' : 'フォルダーを開く'
-  for (const id of ['newFile', 'newDir', 'search']) $(id).disabled = !root
+  for (const id of ['newFile', 'newDir', 'search']) setDisabled(id, !root)
   $('recover').hidden = !drafts.length
   $('recover').textContent = '復旧データを確認（' + drafts.length + '）'
   if (current) {
-    $('undo').disabled = !undo(current.state)
-    $('redo').disabled = !redo(current.state)
+    setDisabled('undo', !undo(current.state))
+    setDisabled('redo', !redo(current.state))
   }
 }
 
@@ -151,7 +153,7 @@ function updatePageMode() {
   if (reading && current && paper) showPage(current.page)
 }
 
-function selectPageMode(value) {
+function selectPageMode(value: boolean) {
   if (spread === value) return
   spread = value
   updatePageMode()
@@ -168,7 +170,7 @@ mobileLandscape.addEventListener('change', () => {
 })
 
 // Resize only the finished pages, including when the sidebar opens or closes.
-let readerArea
+let readerArea: DOMRectReadOnly | undefined
 new ResizeObserver(([entry]) => {
   readerArea = entry.contentRect
   fitPage()
@@ -183,7 +185,7 @@ function fitPage(alignToStart = true) {
   reader.columnGap = gap + 'px'
   reader.setProperty('--page-width', paper.width * scale + 'px')
   reader.setProperty('--page-height', paper.height * scale + 'px')
-  reader.setProperty('--page-scale', scale)
+  reader.setProperty('--page-scale', String(scale))
   // Keep hairlines visible when the whole typeset page is scaled down.
   reader.setProperty('--dash-thickness', Math.max(1, 1 / scale) + 'px')
   reader.visibility = 'visible'
@@ -198,7 +200,7 @@ function fitPage(alignToStart = true) {
   }
 }
 
-function showPage(number) {
+function showPage(number: number) {
   if (!current || !paper) return
   const total = pageCuts.length - 1
   current.page = Math.max(0, Math.min(total - 1, number))
@@ -209,44 +211,46 @@ function showPage(number) {
   if (first !== last) {
     // Reuse the same typeset text and measured cuts for both views.
     if (!facing.firstElementChild) {
-      const copy = $('book').cloneNode(true)
+      const copy = $('book').cloneNode(true) as HTMLElement
       copy.removeAttribute('id')
       facing.append(copy)
     }
-    positionPage(facing, facing.firstElementChild, paper, pageCuts, last, settings.vertical)
+    positionPage(facing, facing.firstElementChild as HTMLElement, paper, pageCuts, last, settings.vertical)
   } else {
-    $('facing').querySelector('.folio').textContent = ''
+    $('facing').querySelector('.folio')!.textContent = ''
   }
   const range = first === last ? first + 1 : `${first + 1}–${last + 1}`
   $('pageNo').textContent = range + ' / ' + total
-  $('previous').disabled = first === 0
-  $('next').disabled = last === total - 1
+  setDisabled('previous', first === 0)
+  setDisabled('next', last === total - 1)
   $('previous').onclick = () => showPage(first - (spread ? 2 : 1))
   $('next').onclick = () => showPage(last + 1)
   fitPage()
 }
 
 async function paginate() {
+  if (!current) return
   const id = ++renderId
   const cancelled = () => id !== renderId || !current || !reading
   const book = $('book')
   const layout = pageLayout(settings)
   paper = null
   $('reader').style.visibility = 'hidden'
-  $('reader').style.setProperty('--page-scale', 1)
+  $('reader').style.setProperty('--page-scale', '1')
   $('facingText').replaceChildren()
   book.style.transform = 'none'
   book.style.setProperty('--size', layout.size + 'px')
   book.style.setProperty('--measure', layout.measure + 'px')
   book.style.setProperty('--leading', layout.leading + 'px')
   $('pageNo').textContent = '組版中…'
-  $('previous').disabled = $('next').disabled = true
+  setDisabled('previous', true)
+  setDisabled('next', true)
   const fragment = DOMSerializer.fromSchema(schema).serializeFragment(current.state.doc.content)
   book.replaceChildren(wrapSymbols(fragment))
   await document.fonts.ready
   if (cancelled()) return
   const cuts = await measure(book, layout.vertical, layout.leading, layout.lines, cancelled)
-  if (!cancelled()) {
+  if (cuts && !cancelled()) {
     pageCuts = cuts
     paper = paperBox(layout, cuts)
     showPage(current.page)
@@ -254,7 +258,7 @@ async function paginate() {
 }
 
 function switchMode() {
-  if (!current || busy || view.composing) return
+  if (!current || !view || busy || view.composing) return
   reading = !reading
   $('findForm').hidden = true
   applyLayout()
@@ -265,7 +269,7 @@ function switchMode() {
   }
 }
 
-function activate(tab) {
+function activate(tab?: Tab) {
   if (view?.composing && !busy) return
   if (current !== tab) {
     if (reading) {
@@ -323,7 +327,7 @@ function activate(tab) {
             return true
           },
         },
-        dispatchTransaction(tr) {
+        dispatchTransaction(this: EditorView, tr) {
           tab.state = tab.state.apply(tr)
           this.updateState(tab.state)
           if (tr.docChanged && !composing) changed()
@@ -338,11 +342,11 @@ function activate(tab) {
   if (tab && small()) $('sidebar').hidden = true
   if (tab && !reading && !small())
     requestAnimationFrame(() => {
-      if (current === tab && !busy) view.focus()
+      if (current === tab && !busy) view?.focus()
     })
 }
 
-async function openFile(path, hit) {
+async function openFile(path: string, hit?: Hit) {
   let tab = byPath(path)
   if (!tab) {
     if (drafts.includes(path)) return recover(path)
@@ -361,29 +365,29 @@ async function openFile(path, hit) {
   }
 }
 
-function detach(closing) {
+function detach(closing: Tab[]) {
   tabs = tabs.filter((t) => !closing.includes(t))
-  if (closing.includes(current)) activate(tabs.at(-1))
+  if (current && closing.includes(current)) activate(tabs.at(-1))
   status()
 }
 
 // Block edits while a destructive action waits for a decision or pending writes.
-async function transact(action) {
+async function transact(action: () => Promise<void>) {
   if (busy || $('dialog').open || view?.composing) return
   busy = true
-  document.querySelector('main').inert = true
-  document.querySelector('header').inert = true
+  document.querySelector('main')!.inert = true
+  document.querySelector('header')!.inert = true
   try {
     await action()
   } finally {
     busy = false
-    document.querySelector('main').inert = false
-    document.querySelector('header').inert = false
+    document.querySelector('main')!.inert = false
+    document.querySelector('header')!.inert = false
     status()
   }
 }
 
-async function settle(targets) {
+async function settle(targets: Tab[]) {
   for (const t of targets) {
     t.stop()
     if (t.pending) await t.pending
@@ -417,7 +421,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) window.suspendEditor()
 })
 
-async function recover(path) {
+async function recover(path: string) {
   const choice = await dialog(
     '未保存の原稿があります',
     [path, '復旧しても、保存するまで元のファイルは変更されません。'],
@@ -440,7 +444,7 @@ async function recover(path) {
   status()
 }
 
-async function loadRoot(value) {
+async function loadRoot(value: Root | null) {
   if (!value) return
   ++searchId
   detach([...tabs])
@@ -469,7 +473,7 @@ function renderTree() {
   if (!root) return
   const tree = $('tree')
   tree.replaceChildren()
-  const branch = (dir, depth) => {
+  const branch = (dir: string, depth: number) => {
     for (const { name, folder } of folders.get(dir) || []) {
       const path = join(dir, name)
       const active = folder ? selectedDir === path : current?.path === path
@@ -514,7 +518,7 @@ async function refresh(dir = '') {
   renderTree()
 }
 
-async function chooseFolder(initial, exclude) {
+async function chooseFolder(initial: string, exclude?: string) {
   let path = initial
   while (true) {
     const children = (await call('list', { path })).filter((e) => e.folder && join(path, e.name) !== exclude)
@@ -532,7 +536,7 @@ async function chooseFolder(initial, exclude) {
   }
 }
 
-async function create(folder, dir = selectedDir) {
+async function create(folder: boolean, dir = selectedDir): Promise<void> {
   const choice = await dialog(
     folder ? '新規フォルダー' : '新規原稿',
     ['作成先　/' + dir, ['name', '名前', folder ? '新しいフォルダー' : '無題.txt', { required: true }]],
@@ -554,7 +558,7 @@ async function create(folder, dir = selectedDir) {
   if (!folder) await openFile(path)
 }
 
-async function manage(path, folder) {
+async function manage(path: string, folder: boolean) {
   const options = [
     ['rename', '改名'],
     ['move', '移動'],
@@ -603,8 +607,8 @@ async function manage(path, folder) {
   await refresh(parent(to))
 }
 
-function jump(hit) {
-  if (!current || !hit) return
+function jump(hit?: Hit) {
+  if (!current || !view || !hit) return
   const selection = TextSelection.create(current.state.doc, hit.from, hit.to)
   view.dispatch(current.state.tr.setSelection(selection).scrollIntoView())
   view.focus()
@@ -616,7 +620,8 @@ function jump(hit) {
   })
 }
 
-function find(step) {
+function find(step: number) {
+  if (!current) return
   const hits = matches(current.state.doc, $('query').value)
   const from = current.state.selection.from
   let i = step > 0 ? hits.findIndex((x) => x.from > from) : hits.filter((x) => x.from < from).length - 1
@@ -632,13 +637,13 @@ function endSearch() {
   $('hits').replaceChildren()
 }
 
-async function searchAll(query) {
+async function searchAll(query: string) {
   const id = ++searchId
   let count = 0,
     skipped = 0
   $('progress').textContent = '検索中…'
   $('hits').replaceChildren()
-  async function visit(dir) {
+  async function visit(dir: string): Promise<void> {
     const items = await call('list', { path: dir })
     for (const entry of items) {
       if (id !== searchId) return
@@ -683,8 +688,8 @@ async function searchAll(query) {
     $('progress').textContent = count + ' 件' + (skipped ? '（読込不可 ' + skipped + ' 件）' : '')
 }
 
-async function annotate(kind) {
-  if (!editor() || view.composing) return
+async function annotate(kind: AnnotationKind | null) {
+  if (!current || !view || !editor() || view.composing) return
   const range = annotationRange(current.state)
   let reading = ''
   let base
@@ -705,16 +710,19 @@ async function annotate(kind) {
   view.focus()
 }
 
-function configurePaper({ pageFormat, ratioWidth, ratioHeight, size }) {
-  pageFormat.closest('label').before(element('h3', '閲覧モード'))
-  size.closest('label').before(element('h3', '編集モード'))
+function configurePaper(inputs: Record<string, HTMLInputElement | HTMLSelectElement>) {
+  const { pageFormat, ratioWidth, ratioHeight, size } = inputs
+  if (!(ratioWidth instanceof HTMLInputElement && ratioHeight instanceof HTMLInputElement))
+    throw Error('Missing ratio inputs')
+  pageFormat.closest('label')!.before(element('h3', '閲覧モード'))
+  size.closest('label')!.before(element('h3', '編集モード'))
   const ratio = element('div', '', 'ratio')
-  const width = ratioWidth.closest('label')
-  const height = ratioHeight.closest('label')
+  const width = ratioWidth.closest('label')!
+  const height = ratioHeight.closest('label')!
   width.before(ratio)
   ratio.append(width, '：', height)
 
-  function update() {
+  const update = () => {
     const custom = pageFormat.value === 'custom'
     ratio.hidden = ratioWidth.disabled = ratioHeight.disabled = !custom
     ratioWidth.setCustomValidity('')
@@ -730,7 +738,7 @@ function configurePaper({ pageFormat, ratioWidth, ratioHeight, size }) {
 
 async function preferences() {
   const ratio = { type: 'number', step: 'any', required: true }
-  const number = (min, max, step = 1) => ({ type: 'number', min, max, step, required: true })
+  const number = (min: number, max: number, step = 1) => ({ type: 'number', min, max, step, required: true })
   const result = await dialog(
     '組版と保存',
     [
@@ -770,11 +778,11 @@ async function preferences() {
     configurePaper,
   )
   if (!result) return
-  delete result.action
+  const { action: _, ...values } = result
   if (!result.autosave) for (const tab of tabs) clearTimeout(tab.saveTimer)
-  Object.assign(settings, result)
+  Object.assign(settings, values)
   applyLayout()
-  if (editor() && !view.composing) view.dispatch(current.state.tr.scrollIntoView())
+  if (current && view && editor() && !view.composing) view.dispatch(current.state.tr.scrollIntoView())
   await call('settings', { value: settings })
 }
 
@@ -796,17 +804,17 @@ $('mode').onclick = switchMode
 $('direction').onclick = async () => {
   settings.vertical = !settings.vertical
   applyLayout()
-  if (editor() && !view.composing) view.dispatch(current.state.tr.scrollIntoView())
+  if (current && view && editor() && !view.composing) view.dispatch(current.state.tr.scrollIntoView())
   await call('settings', { value: settings })
 }
-for (const id of ['ruby', 'dots', 'combine', 'remove'])
+for (const id of ['ruby', 'dots', 'combine', 'remove'] as const)
   $(id).onclick = () => annotate(id === 'remove' ? null : id)
 for (const [id, cmd] of [
   ['undo', undo],
   ['redo', redo],
-])
+] as const)
   $(id).onclick = () => {
-    if (editor()) {
+    if (current && view && editor()) {
       cmd(current.state, view.dispatch)
       view.focus()
     }
@@ -826,7 +834,7 @@ $('findForm').onsubmit = (e) => {
 $('prevHit').onclick = () => find(-1)
 $('endFind').onclick = () => {
   $('findForm').hidden = true
-  view.focus()
+  view?.focus()
 }
 $('search').onclick = () => {
   $('sidebar').hidden = false
@@ -844,7 +852,7 @@ $('endSearch').onclick = endSearch
 document.addEventListener(
   'keydown',
   (e) => {
-    if (e.isComposing || busy || $('dialog').open) return
+    if (!(e.target instanceof Element) || e.isComposing || busy || $('dialog').open) return
     const key = e.key.toLowerCase()
     if (reading && (key === 'f11' || (fullscreen && key === 'escape'))) {
       e.preventDefault()
@@ -868,7 +876,7 @@ document.addEventListener(
       }
       if (key === 'w' && current) {
         e.preventDefault()
-        $('tabs').querySelector('.active button:last-child')?.click()
+        $('tabs').querySelector<HTMLButtonElement>('.active button:last-child')?.click()
       }
       if (key === 'r') e.preventDefault()
     }
@@ -920,7 +928,8 @@ window.startEditor = async () => {
     Object.assign(settings, readerDefaults)
   if (result.error) notify(result.error)
   applyLayout()
-  if (result.root) await transact(() => loadRoot(result.root))
+  const recent = result.root
+  if (recent) await transact(() => loadRoot(recent))
 }
 
 // Some backends install the bridge after the navigation event or before

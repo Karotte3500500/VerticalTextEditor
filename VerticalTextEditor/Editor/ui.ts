@@ -1,5 +1,24 @@
-export const $ = (id) => document.getElementById(id)
-export function element(tag, text, cls) {
+import type { Operations } from './contracts.ts'
+// The IDs below are part of the embedded index.html, loaded before this module.
+interface Controls {
+  query: HTMLInputElement
+  allQuery: HTMLInputElement
+  dialogForm: HTMLFormElement
+  dialog: HTMLDialogElement
+}
+export function $<K extends keyof Controls>(id: K): Controls[K]
+export function $(id: string): HTMLElement
+export function $(id: string) {
+  const el = document.getElementById(id)
+  if (!el) throw Error('Missing control: ' + id)
+  return el
+}
+export function setDisabled(id: string, disabled: boolean) {
+  const control = $(id)
+  if (!(control instanceof HTMLButtonElement)) throw Error('Expected button: ' + id)
+  control.disabled = disabled
+}
+export function element<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) {
   const node = document.createElement(tag)
   if (cls) node.className = cls
   if (text) node.textContent = text
@@ -26,46 +45,66 @@ const icons = {
   down: 'M5 9l7 7 7-7',
   right: 'M9 5l7 7-7 7',
 }
-export function icon(name) {
+export function icon(name: string | undefined) {
+  if (!name || !Object.hasOwn(icons, name)) throw Error('Unknown icon: ' + name)
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('viewBox', '0 0 24 24')
   const path = document.createElementNS(svg.namespaceURI, 'path')
-  path.setAttribute('d', icons[name])
+  path.setAttribute('d', icons[name as keyof typeof icons])
   svg.append(path)
   return svg
 }
-for (const el of document.querySelectorAll('[data-icon]')) {
+for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
   el.prepend(icon(el.dataset.icon))
   if (el.title && !el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.title)
 }
-export function label(id, text) {
+export function label(id: string, text: string) {
   const el = $(id)
   el.replaceChildren(icon(el.dataset.icon), text)
 }
 
-export function notify(error) {
-  $('notice').textContent = (error?.message || error) + '　×'
+export function notify(error: unknown) {
+  $('notice').textContent = (error instanceof Error ? error.message : String(error)) + '　×'
   $('notice').hidden = false
 }
 $('notice').onclick = () => ($('notice').hidden = true)
 window.addEventListener('unhandledrejection', (e) => notify(e.reason))
 window.addEventListener('error', (e) => notify(e.message))
 
-export function button(text, action, cls) {
+export function button(text: string, action: () => void, cls?: string) {
   const el = element('button', text, cls)
   el.type = 'button'
   el.onclick = action
   return el
 }
 
-export function dialog(title, fields, choices, configure) {
+type FieldOptions = {
+  items?: string[][]
+  type?: string
+  required?: boolean
+  placeholder?: string
+  min?: number
+  max?: number
+  step?: string | number
+}
+type Field = [key: string, label: string, value: string | number | boolean, options?: FieldOptions]
+type Input = HTMLInputElement | HTMLSelectElement
+type FieldValue<F extends Field> = F[2] extends boolean ? boolean : F[2] extends number ? number : string
+type Result<F extends Field> = { action: string } & {
+  [Item in F as Item[0]]: FieldValue<Item>
+}
+
+export function dialog<const F extends Field>(
+  title: string, fields: (string | F)[],
+  choices: string[][], configure?: (inputs: Record<string, Input>) => void,
+): Promise<Result<F> | null> {
   const form = $('dialogForm'),
     modal = $('dialog')
   if (modal.open) return Promise.resolve(null)
   $('title').textContent = title
   $('fields').replaceChildren()
   $('actions').replaceChildren()
-  const inputs = {}
+  const inputs: Record<string, Input> = {}
   for (const field of fields) {
     if (typeof field === 'string') {
       $('fields').append(element('div', field))
@@ -74,13 +113,13 @@ export function dialog(title, fields, choices, configure) {
     const [key, name, value, opts = {}] = field
     const row = element('label', name)
     const input = (inputs[key] = element(opts.items ? 'select' : 'input'))
-    if (opts.items) {
+    if (opts.items && input instanceof HTMLSelectElement) {
       for (const [id, title] of opts.items) input.add(new Option(title, id))
     } else {
       Object.assign(input, opts)
-      if (opts.type === 'checkbox') input.checked = value
+      if (input instanceof HTMLInputElement && opts.type === 'checkbox') input.checked = Boolean(value)
     }
-    input.value = value
+    input.value = String(value)
     input.name = key
     row.append(input)
     $('fields').append(row)
@@ -95,37 +134,43 @@ export function dialog(title, fields, choices, configure) {
   }
   form.onsubmit = (e) => {
     e.preventDefault()
-    modal.close(e.submitter?.value || choices[0][0])
+    modal.close((e.submitter instanceof HTMLButtonElement && e.submitter.value) || choices[0][0])
   }
   modal.returnValue = ''
   modal.showModal()
   const first = Object.values(inputs)[0]
   first?.focus()
-  if (first?.type === 'text') first.select()
+  if (first instanceof HTMLInputElement && first.type === 'text') first.select()
   return new Promise((resolve) => {
     modal.onclose = () => {
       if (!modal.returnValue) return resolve(null)
-      const result = { action: modal.returnValue }
+      const result: Record<string, string | number | boolean> = { action: modal.returnValue }
       for (const [key, input] of Object.entries(inputs)) {
         if (input.disabled) continue
         result[key] =
-          input.type === 'checkbox'
+          input instanceof HTMLInputElement && input.type === 'checkbox'
             ? input.checked
-            : input.type === 'number'
+            : input instanceof HTMLInputElement && input.type === 'number'
               ? input.valueAsNumber
               : input.value
       }
-      resolve(result)
+      // Values come only from named fields, excluding disabled paper ratios.
+      resolve(result as Result<F>)
     }
   })
 }
 
 let sequence = 0
-const pending = new Map()
-export function call(op, data = {}) {
+type Pending = { resolve(value: unknown): void; reject(reason: Error): void }
+const pending = new Map<number, Pending>()
+export function call<K extends keyof Operations>(
+  op: K, ...args: Operations[K][0] extends undefined ? [] : [Operations[K][0]]
+): Promise<Operations[K][1]> {
+  const [data] = args
   return new Promise((resolve, reject) => {
     const id = ++sequence
-    pending.set(id, { resolve, reject })
+    // The native side correlates responses by this monotonically allocated id.
+    pending.set(id, { resolve: value => resolve(value as Operations[K][1]), reject })
     window.invokeCSharpAction(JSON.stringify({ id, op, ...data }))
   })
 }

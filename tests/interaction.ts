@@ -4,21 +4,21 @@ import { readFile } from 'node:fs/promises'
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME })
 const page = await browser.newPage({ viewport: { width: 1120, height: 960 } })
-const errors = []
+const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))
 const html = await readFile('VerticalTextEditor/obj/Editor.html', 'utf8')
-const key = (name) => page.keyboard.press(name)
-const click = (selector) => page.locator(selector).click()
+const key = (name: string) => page.keyboard.press(name)
+const click = (selector: string) => page.locator(selector).click()
 const caret = () =>
   page.evaluate(() => {
-    const s = getSelection()
-    const p = s.focusNode.parentElement.closest('p') || s.focusNode
-    return [Array.from(document.querySelectorAll('.ProseMirror p')).indexOf(p), s.focusOffset]
+    const s = getSelection()!
+    const p = s.focusNode!.parentElement!.closest('p') || s.focusNode!
+    return [Array.from<Node>(document.querySelectorAll('.ProseMirror p')).indexOf(p), s.focusOffset]
   })
 try {
   await page.setContent(html)
   await page.evaluate(() => {
-    const files = { '本文.txt': 'あいうえお\n猫\nさしすせそ\n\nかきくけこなにぬねの', '空.txt': '' }
+    const files: Record<string,string> = { '本文.txt': 'あいうえお\n猫\nさしすせそ\n\nかきくけこなにぬねの', '空.txt': '' }
     window.invokeCSharpAction = (data) => {
       const { op, id, path, value } = JSON.parse(data)
       if (op === 'settings') window.saved = value
@@ -30,7 +30,7 @@ try {
               settings: '{"chars":5}',
             }
           : { text: files[path] }
-      queueMicrotask(() => respond(id, result))
+      queueMicrotask(() => window.respond(id, result))
     }
   })
   await click('#tree [title="本文.txt"]')
@@ -50,11 +50,12 @@ try {
   await key('ArrowRight')
   assert.deepEqual(await caret(), [0, 4])
   await key('Shift+ArrowDown')
-  assert.equal(await page.evaluate(() => getSelection().toString()), 'お')
+  assert.equal(await page.evaluate(() => getSelection()!.toString()), 'お')
   await key('ArrowDown')
   await key('ArrowDown')
   assert.deepEqual(await caret(), [1, 0])
   const box = await page.locator('.ProseMirror p').nth(1).boundingBox()
+  assert(box)
   await page.mouse.click(box.x + box.width / 2, box.y + 80)
   assert.deepEqual(await caret(), [1, 1])
   // At half scale the two wrapped lines must still have separate caret stops.
@@ -66,7 +67,7 @@ try {
   assert.deepEqual(await caret(), [4, 4])
   await key('Shift+ArrowDown')
   await key('Control+=')
-  assert.equal(await page.evaluate(() => getSelection().toString()), 'こ')
+  assert.equal(await page.evaluate(() => getSelection()!.toString()), 'こ')
   await key('Control+0')
   assert.equal(await page.textContent('#zoomReset'), '100%')
   for (const theme of ['dark', 'beige', 'light']) {

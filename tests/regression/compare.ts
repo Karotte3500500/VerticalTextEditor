@@ -14,17 +14,16 @@ const sample = [
   ...Array.from({length: 43}, (_, i) => i === 11 ? '｜明日《あしたというながいよみ》' : '雪の夜。' + i), '',
 ].join('\n')
 
-type Host = Window & {
-  startEditor(): Promise<void>
-  invokeCSharpAction(data: string): void
-  respond(id: number, value: unknown, error?: string): void
-  trace: unknown[]
+declare global {
+ interface Window {
+  trace: { request: { op: string }; value: unknown }[]
   savedText?: string
+ }
 }
 async function start(page: Page, html: string, text: string, theme = 'beige') {
   await page.setContent(html)
   await page.evaluate(async ({text, theme}) => {
-    const host = window as Host
+    const host = window
     const files: Record<string,string> = { 'A.txt': text, 'B.md': '探す雪\n' }
     const items = Object.keys(files).map(name => ({name,folder:false}))
     host.trace = []
@@ -82,6 +81,10 @@ async function scenario(html: string, dir: string, theme: string) {
     })
     if (photo) await page.screenshot({path:join(dir,theme+'-'+name+'.png'),animations:'disabled',caret:'hide'})
   }
+  // Separate the edits by observed backup completion. Rendering alone may
+  // take more or less than the 300 ms backup interval on a busy machine.
+  const backedUp = (count: number) => page.waitForFunction(expected =>
+    window.trace.filter(({request}) => request.op === 'backup').length === expected, count)
   await start(page,html,sample,theme)
   await click('#tree [title="A.txt"]')
   await record('vertical', true)
@@ -91,15 +94,16 @@ async function scenario(html: string, dir: string, theme: string) {
     await record('select')
     await click('#dots')
     await page.waitForSelector('.ProseMirror p:first-child .dots:nth-child(1)')
-    await page.waitForTimeout(400)
+    await backedUp(1)
     await record('marked')
     await click('#undo')
     await record('undo')
     await click('#redo')
+    await backedUp(2)
     await record('redo')
     await press('Control+End')
     await page.keyboard.insertText('追記')
-    await page.waitForTimeout(500)
+    await backedUp(3)
     await click('#tree [title="B.md"]')
     await record('other')
     await click('#tree [title="A.txt"]')
@@ -109,7 +113,7 @@ async function scenario(html: string, dir: string, theme: string) {
     await record('search')
     await click('#endFind')
     await click('#save')
-    await page.waitForFunction(() => (window as Host).savedText?.endsWith('追記'))
+    await page.waitForFunction(() => window.savedText?.endsWith('追記'))
     await click('#search')
     await page.fill('#allQuery','探す')
     await page.press('#allQuery','Enter')
@@ -138,7 +142,7 @@ async function scenario(html: string, dir: string, theme: string) {
     await press('Escape')
     await record('restored')
   }
-  data.trace = await page.evaluate(() => (window as Host).trace)
+  data.trace = await page.evaluate(() => window.trace)
   assert.deepEqual(errors,[])
   await page.close()
   await writeFile(join(dir,theme+'.json'),JSON.stringify(data,null,2))
@@ -171,7 +175,7 @@ async function measure(html: string) {
   await page.waitForFunction(() => document.getElementById('found')!.textContent === '1/1')
   await lap('search')
   await page.keyboard.press('Control+s')
-  await page.waitForFunction(() => (window as Host).savedText?.includes('追記'))
+  await page.waitForFunction(() => window.savedText?.includes('追記'))
   await lap('save')
   await page.evaluate(() => document.getElementById('mode')!.click())
   await page.waitForFunction(() => document.getElementById('pageNo')!.textContent === '1 / 125')

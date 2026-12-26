@@ -7,12 +7,12 @@ import {
   pageRatio,
   paperBox,
   validRatio,
-} from '../VerticalTextEditor/Editor/layout.js'
+} from '../VerticalTextEditor/Editor/layout.ts'
 
 const settings = { vertical: true, chars: 40, lines: 16 }
 test('旧設定は文庫判、カスタムは正の幅と高さを使う', () => {
   assert.equal(pageRatio(settings), 105 / 148)
-  const custom = (ratioWidth, ratioHeight) => ({ pageFormat: 'custom', ratioWidth, ratioHeight })
+  const custom = (ratioWidth: number | undefined, ratioHeight: number | undefined) => ({ pageFormat: 'custom', ratioWidth, ratioHeight })
   assert.equal(pageRatio(custom(1.5, 1)), 1.5)
   for (const bad of [0, -1, NaN, Infinity, undefined]) {
     assert.equal(validRatio(bad, 2), false)

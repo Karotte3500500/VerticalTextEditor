@@ -1,3 +1,5 @@
+import type { CDPSession } from 'playwright-core'
+import type { Settings } from '../VerticalTextEditor/Editor/contracts.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
@@ -6,15 +8,15 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME })
 const html = await readFile('VerticalTextEditor/obj/Editor.html', 'utf8')
 const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, hasTouch: true })
 page.setDefaultTimeout(15000)
-const errors = []
+const errors: string[] = []
 page.on('pageerror', (error) => errors.push(error.message))
-const click = (selector) => page.locator(selector).click()
-const field = (name) => page.locator('[name="' + name + '"]')
+const click = (selector: string) => page.locator(selector).click()
+const field = (name: string) => page.locator('[name="' + name + '"]')
 const apply = () => click('#actions .primary')
-const ready = (number, total = 3) =>
-  page.waitForFunction((s) => document.querySelector('#pageNo').textContent === s, number + ' / ' + total)
+const ready = (number: number | string, total = 3) =>
+  page.waitForFunction((s) => document.querySelector('#pageNo')!.textContent === s, number + ' / ' + total)
 
-async function open(settings, { continuous = false, mobile = false, total = 3 } = {}) {
+async function open(settings: Partial<Settings>, { continuous = false, mobile = false, total = 3 } = {}) {
   await page.goto('about:blank')
   await page.setContent(html)
   await page.evaluate(
@@ -36,9 +38,9 @@ async function open(settings, { continuous = false, mobile = false, total = 3 } 
                 root: { name: '原稿', items: [{ name: '本.txt' }], drafts: [] },
               }
             : { text: continuous ? '雪'.repeat(1281) : lines.join('\n') }
-        queueMicrotask(() => respond(id, result))
+        queueMicrotask(() => window.respond(id, result))
       }
-      await startEditor()
+      await window.startEditor()
     },
     { settings, continuous, mobile, total },
   )
@@ -48,11 +50,11 @@ async function open(settings, { continuous = false, mobile = false, total = 3 } 
   await ready(1, total)
 }
 
-async function checkPage(ratio, first, last, selector = '#page') {
+async function checkPage(ratio: number, first: number, last: number, selector = '#page') {
   const sheet = page.locator(selector)
   await sheet.waitFor()
   const result = await sheet.evaluate((sheet) => {
-    const reader = document.querySelector('#reader')
+    const reader = document.querySelector('#reader')!
     const box = sheet.getBoundingClientRect()
     const area = reader.getBoundingClientRect()
     const paragraphs = Array.from(sheet.querySelectorAll('p'))
@@ -83,24 +85,24 @@ async function checkPage(ratio, first, last, selector = '#page') {
   return [result.width, result.height]
 }
 
-async function resize(width, height) {
+async function resize(width: number, height: number) {
   await page.setViewportSize({ width, height })
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 }
 
-async function pinch(session, from, to, centerX = 180, centerY = 360) {
-  for (const [type, radius] of [['touchStart', from], ['touchMove', to], ['touchEnd', 0]]) {
+async function pinch(session: CDPSession, from: number, to: number, centerX = 180, centerY = 360) {
+  for (const [type, radius] of [['touchStart', from], ['touchMove', to], ['touchEnd', 0]] as const) {
     const touchPoints = radius ? [centerX - radius, centerX + radius].map((x, id) => ({ x, y: centerY, id })) : []
     await session.send('Input.dispatchTouchEvent', { type, touchPoints })
   }
 }
 
-async function checkSpread(left, right) {
+async function checkSpread(...[left, right]: string[]) {
   assert.equal(await page.getAttribute('#spread', 'aria-pressed'), 'true')
   const sheets = await page.locator('.sheet').evaluateAll((sheets) =>
     sheets.map((sheet) => {
       const box = sheet.getBoundingClientRect()
-      const folio = sheet.querySelector('.folio')
+      const folio = sheet.querySelector('.folio')!
       const number = folio.getBoundingClientRect()
       return {
         x: box.x, width: box.width, height: box.height,
@@ -125,7 +127,7 @@ try {
   const a6 = 105 / 148
   await open({})
   const handle = page.getByRole('separator', { name: 'サイドバーの幅' })
-  const sidebarWidth = async () => (await page.locator('#sidebar').boundingBox()).width
+  const sidebarWidth = async () => (await page.locator('#sidebar').boundingBox())!.width
   assert.equal(await sidebarWidth(), 255)
   await handle.hover()
   await page.mouse.down()
@@ -141,18 +143,18 @@ try {
   assert.equal(await sidebarWidth(), 400)
   await resize(800, 900)
   assert.equal(await sidebarWidth(), 320)
-  assert.equal((await page.locator('#reader').boundingBox()).width, 480)
+  assert.equal((await page.locator('#reader').boundingBox())!.width, 480)
   await checkPage(a6, 0, 15)
   await handle.click()
   await click('#menu')
-  assert.equal((await page.locator('#reader').boundingBox()).width, 800)
+  assert.equal((await page.locator('#reader').boundingBox())!.width, 800)
   await click('#menu')
   assert.equal(await sidebarWidth(), 320)
   await resize(760, 900)
   await click('#menu')
   assert(await handle.isHidden())
   assert.equal(await sidebarWidth(), 320)
-  assert.equal((await page.locator('#reader').boundingBox()).width, 760)
+  assert.equal((await page.locator('#reader').boundingBox())!.width, 760)
   await resize(1200, 900)
   assert.equal(await sidebarWidth(), 400)
   await handle.press('ArrowLeft')
@@ -232,12 +234,12 @@ try {
     for (const n of [1, 2, 3]) {
       await ready(n)
       const visible = await page.evaluate(() => {
-        const p = document.querySelector('#book p')
+        const p = document.querySelector('#book p')!
         const range = document.createRange()
         return [0, 639, 640, 1279, 1280].filter((i) => {
-          range.setStart(p.firstChild, i)
-          range.setEnd(p.firstChild, i + 1)
-          const r = [...range.getClientRects()].find((rect) => rect.width > 0 && rect.height > 0)
+          range.setStart(p.firstChild!, i)
+          range.setEnd(p.firstChild!, i + 1)
+          const r = [...range.getClientRects()].find((rect) => rect.width > 0 && rect.height > 0)!
           return p.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
         })
       })
@@ -300,6 +302,7 @@ try {
     assert.deepEqual(await page.locator('#reader').boundingBox(), { x: 0, y: 0, width: 1200, height: 900 })
     await checkPage(a6, 16, 31)
     const box = await page.locator('#page').boundingBox()
+    assert(box)
     assert.equal(box.y, 9)
     assert.equal(box.height, 882)
     await page.mouse.move(600, 450)
@@ -349,7 +352,7 @@ try {
   const header = await page.locator('header').boundingBox()
   // WebKitGTK forwards the gesture separately from DOM wheel/touch events.
   // Model a GTK widget twice as wide as the CSS viewport.
-  const gtkPinch = (x, y, scale) => page.evaluate(([x, y, scale]) => {
+  const gtkPinch = (x: number, y: number, scale: number) => page.evaluate(([x, y, scale]) => {
     window.touchpadPinch(0, 1, x, y, 2400)
     window.touchpadPinch(1, 1.2, x, y, 2400)
     window.touchpadPinch(1, scale, x, y, 2400)
@@ -371,8 +374,8 @@ try {
   // Chromium sends touchpad pinches as Ctrl+wheel. Use the native gesture
   // so missing preventDefault() would also change the visual viewport.
   await session.send('Input.synthesizePinchGesture', { x: 700, y: 450, scaleFactor: 2, gestureSourceType: 'mouse' })
-  await page.waitForFunction(() => parseInt(document.querySelector('#zoomReset').textContent) > 75)
-  assert.equal(await page.evaluate(() => visualViewport.scale), 1)
+  await page.waitForFunction(() => parseInt(document.querySelector('#zoomReset')!.textContent!) > 75)
+  assert.equal(await page.evaluate(() => visualViewport!.scale), 1)
   assert.deepEqual(await page.locator('header').boundingBox(), header)
 
   await resize(360, 720)
@@ -385,14 +388,15 @@ try {
     const start = await cut()
     await pinch(session, 50, 100)
     assert.equal(await page.textContent('#zoomReset'), '200%')
-    assert.equal(await page.evaluate(() => visualViewport.scale), 1)
+    assert.equal(await page.evaluate(() => visualViewport!.scale), 1)
     assert.deepEqual(await page.locator('header').boundingBox(), header)
-    assert.ok(Math.abs((await page.locator('#page').boundingBox()).width - width * 2) < 1)
+    assert.ok(Math.abs((await page.locator('#page').boundingBox())!.width - width * 2) < 1)
     assert.equal(await cut(), start)
     await click('#mode')
     assert.equal(await page.textContent('#zoomReset'), '100%')
     await pinch(session, 100, 50)
     const edit = await page.locator('#edit').boundingBox()
+    assert(edit)
     assert.equal(vertical ? edit.height : edit.width, 400)
     assert.deepEqual(await page.locator('header').boundingBox(), header)
     await click('#mode')
@@ -410,6 +414,7 @@ try {
     await page.keyboard.press('PageUp')
     await ready(1)
     const first = await page.locator('#page').boundingBox()
+    assert(first)
     assert.ok(first.x <= 360 && first.x + first.width >= 360)
     await page.keyboard.press('Escape')
     await resize(360, 720)
@@ -435,6 +440,7 @@ try {
   await ready(3)
   await resize(720, 360)
   const landscapePage = await page.locator('#page').boundingBox()
+  assert(landscapePage)
   assert.equal(landscapePage.y, 4)
   assert.equal(landscapePage.height, 352)
   await page.evaluate(() => window.exitReaderFullscreen())

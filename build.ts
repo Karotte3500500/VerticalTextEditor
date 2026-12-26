@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url'
 const base = fileURLToPath(new URL('.', import.meta.url))
 const dir = base + 'VerticalTextEditor/Editor/'
 const dest = process.argv[2] || 'VerticalTextEditor/obj/Editor.html'
-const read = (file) => readFile(dir + file, 'utf8')
+const read = (file: string) => readFile(dir + file, 'utf8')
 const result = await build({
-  entryPoints: [dir + 'app.js'],
+  entryPoints: [dir + 'app.ts'],
   bundle: true,
   minify: true,
   write: false,

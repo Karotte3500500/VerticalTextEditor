@@ -17,11 +17,11 @@
     <PackageReference Include="Avalonia.Fonts.Inter" />
   </ItemGroup>
   <ItemGroup>
-    <EditorAsset Include="Editor/**/*;../build.mjs;../package-lock.json" />
+    <EditorAsset Include="Editor/**/*;../build.ts;../package-lock.json" />
     <EmbeddedResource Include="$(BaseIntermediateOutputPath)Editor.html" LogicalName="Editor.html" />
   </ItemGroup>
   <Target Name="BundleEditor" BeforeTargets="PrepareForBuild"
           Inputs="@(EditorAsset)" Outputs="$(BaseIntermediateOutputPath)Editor.html">
-    <Exec Command="node ../build.mjs &quot;$(BaseIntermediateOutputPath)Editor.html&quot;" />
+    <Exec Command="node ../build.ts &quot;$(BaseIntermediateOutputPath)Editor.html&quot;" />
   </Target>
 </Project>

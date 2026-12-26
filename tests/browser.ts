@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 const browser = await chromium.launch({ executablePath: process.env.CHROME, headless: true })
 const page = await browser.newPage({ viewport: { width: 1200, height: 1050 } })
 page.setDefaultTimeout(40000)
-const errors = []
+const errors: string[] = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => console.log(m.text()))
 const html = await readFile('VerticalTextEditor/obj/Editor.html', 'utf8')
@@ -19,25 +19,25 @@ try {
         '\n<script>bad()</script>',
       '二.md': Array(33).fill('本文').join('\n'),
     }
-    const items = Object.keys(files).map((name) => ({ name, folder: false }))
+    const items = Object.keys(window.files).map((name) => ({ name, folder: false }))
     window.invokeCSharpAction = (envelope) => {
       const { op, id, path, file, value } = JSON.parse(envelope)
-      let result = null
+      let result: unknown = null
       if (op === 'init') result = { root: { items, name: '作品集', drafts: [] } }
       if (op === 'settings') window.savedSettings = value
-      if (op === 'read') result = { text: files[path], bom: false, newline: '\n' }
+      if (op === 'read') result = { text: window.files[path], bom: false, newline: '\n' }
       if (op === 'list') result = items
       if (op === 'backup') window.draft = file.text
-      if (op === 'save' && window.fail) return queueMicrotask(() => respond(id, null, '保存エラー'))
-      if (op === 'save') files[path] = file.text
-      queueMicrotask(() => respond(id, result))
+      if (op === 'save' && window.fail) return queueMicrotask(() => window.respond(id, null, '保存エラー'))
+      if (op === 'save') window.files[path] = file.text
+      queueMicrotask(() => window.respond(id, result))
     }
     // Simulate a WebView that installs the message API after load.
   })
-  const click = (sel) => page.locator(sel).click()
+  const click = (sel: string) => page.locator(sel).click()
   const body = page.locator('.ProseMirror')
-  const check = async (sel, expected) =>
-    page.waitForFunction(([s, v]) => document.querySelector(s).textContent === v, [sel, expected])
+  const check = async (sel: string, expected: string) =>
+    page.waitForFunction(([s, v]) => document.querySelector(s)!.textContent === v, [sel, expected])
   await click('[title="一.txt"]')
   assert.equal(await body.locator('rt').textContent(), 'こづかゆき')
   assert.equal(await body.locator('.combine').textContent(), '12')
@@ -47,7 +47,10 @@ try {
     body
       .locator('p')
       .nth(2)
-      .evaluate((p) => [p.offsetWidth, p.offsetHeight])
+      .evaluate((p) => {
+        if (!(p instanceof HTMLElement)) throw Error("Expected paragraph")
+        return [p.offsetWidth, p.offsetHeight]
+      })
   assert.deepEqual(await rect(), [78, 800])
   await click('#direction')
   assert.deepEqual(await rect(), [800, 78])
@@ -69,7 +72,7 @@ try {
   await check('#status', '未保存')
   await page.keyboard.press('Control+s')
   await check('#status', '保存済み')
-  assert((await page.evaluate(() => files['一.txt'])).endsWith('日本'))
+  assert((await page.evaluate(() => window.files['一.txt'])).endsWith('日本'))
   await page.keyboard.press('Shift+ArrowUp')
   await page.keyboard.press('Control+f')
   await page.fill('#query', '日本')
@@ -79,7 +82,7 @@ try {
   await click('#actions .primary')
   await click('#save')
   await check('#status', '保存済み')
-  assert((await page.evaluate(() => files['一.txt'])).endsWith('｜日本《にほん》'))
+  assert((await page.evaluate(() => window.files['一.txt'])).endsWith('｜日本《にほん》'))
   await click('#tree [title="二.md"]')
   await click('#mode')
   await check('#pageNo', '1 / 3')
@@ -90,7 +93,7 @@ try {
   await click('#actions .primary')
   await check('#pageNo', '2 / 2')
   await page.press('#sidebarResize', 'Home')
-  assert.equal((await page.locator('#sidebar').boundingBox()).width, 200)
+  assert.equal((await page.locator('#sidebar').boundingBox())!.width, 200)
   await click('#search')
   await page.fill('#allQuery', '日本')
   await page.press('#allQuery', 'Enter')
@@ -110,11 +113,11 @@ try {
   await click('#save')
   await check('#status', '保存失敗・未保存')
   await page.locator('#notice').waitFor({ state: 'visible' })
-  assert.match(await page.textContent('#notice'), /保存エラー/)
+  assert.match((await page.textContent('#notice'))!, /保存エラー/)
   await click('#notice')
   await click('.tab.active button:last-child')
   await click('#actions button:first-child')
-  assert((await body.textContent()).endsWith('追記'))
+  assert((await body.textContent())!.endsWith('追記'))
   await page.evaluate(() => { window.fail = false })
   await click('#settings')
   await page.check('[name="autosave"]')
@@ -124,22 +127,22 @@ try {
   await body.focus()
   await page.keyboard.press('Control+End')
   await page.keyboard.insertText('自動保存')
-  await page.waitForFunction(() => files['一.txt'].endsWith('追記自動保存'))
+  await page.waitForFunction(() => window.files['一.txt'].endsWith('追記自動保存'))
   await check('#status', '保存済み')
-  const before = await page.evaluate(() => files['一.txt'])
+  const before = await page.evaluate(() => window.files['一.txt'])
   await client.send('Input.imeSetComposition', { text: 'ゆき', selectionStart: 2, selectionEnd: 2 })
   await page.waitForTimeout(2600)
-  assert.equal(await page.evaluate(() => files['一.txt']), before)
+  assert.equal(await page.evaluate(() => window.files['一.txt']), before)
   await client.send('Input.insertText', { text: '雪' })
-  await page.waitForFunction(() => files['一.txt'].endsWith('自動保存雪'))
+  await page.waitForFunction(() => window.files['一.txt'].endsWith('自動保存雪'))
   await page.evaluate(() => {
-    files['長編.txt'] = Array(2000).fill('雪'.repeat(30)).join('\n')
+    window.files['長編.txt'] = Array(2000).fill('雪'.repeat(30)).join('\n')
     window.invokeCSharpAction = (envelope) => {
       const { op, id } = JSON.parse(envelope)
       const result = op === 'pick' ? {
         name:'長編', items:[{name:'長編.txt',folder:false}], drafts:['長編.txt']
-      } : { text:files['長編.txt'], bom:false, newline:'\n' }
-      queueMicrotask(() => respond(id, result))
+      } : { text:window.files['長編.txt'], bom:false, newline:'\n' }
+      queueMicrotask(() => window.respond(id, result))
     }
   })
   await click('#pick')
@@ -153,7 +156,7 @@ try {
   assert.equal(await body.locator('p').count(), 2000)
   await page.setViewportSize({ width: 360, height: 720 })
   await click('#menu')
-  assert((await page.locator('#save').boundingBox()).x < 320)
+  assert((await page.locator('#save').boundingBox())!.x < 320)
   assert.equal(await page.locator('#notice').isVisible(), false)
   assert.deepEqual(errors.filter((error) => error !== '保存エラー'), [])
   console.log('Browser tests passed')

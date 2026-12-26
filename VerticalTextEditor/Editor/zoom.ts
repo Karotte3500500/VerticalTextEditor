@@ -1,9 +1,10 @@
-import { $ } from './ui.js'
+interface Point { x: number; y: number }
+import { $, setDisabled } from './ui.ts'
 
 const minimum = 0.5
 const maximum = 5
 
-function pinchPoint([a, b]) {
+function pinchPoint([a, b]: TouchList) {
   return {
     x: (a.clientX + b.clientX) / 2,
     y: (a.clientY + b.clientY) / 2,
@@ -11,7 +12,7 @@ function pinchPoint([a, b]) {
   }
 }
 
-export function manuscriptZoom(fitPage, caret) {
+export function manuscriptZoom(fitPage: () => void, caret: { reset(): void }) {
   const edit = $('edit')
   const frame = $('editFrame')
   const editor = { box: $('scroll'), content: edit, scale: 1 }
@@ -32,11 +33,11 @@ export function manuscriptZoom(fitPage, caret) {
     const { scale } = active()
     $('zoom').hidden = editor.box.hidden && reader.box.hidden
     $('zoomReset').textContent = Math.round(scale * 100) + '%'
-    $('zoomOut').disabled = scale === minimum
-    $('zoomIn').disabled = scale === maximum
+    setDisabled('zoomOut', scale === minimum)
+    setDisabled('zoomIn', scale === maximum)
   }
 
-  function change(value, point) {
+  function change(value: number, point?: Point) {
     const target = active()
     const { box, content, scale } = target
     const next = Math.min(maximum, Math.max(minimum, Math.round(value * 100) / 100))
@@ -51,7 +52,7 @@ export function manuscriptZoom(fitPage, caret) {
     target.scale = next
     if (target === editor) {
       caret.reset()
-      edit.style.setProperty('--edit-scale', next)
+      edit.style.setProperty('--edit-scale', String(next))
       sizeFrame()
     } else {
       fitPage()
@@ -69,7 +70,7 @@ export function manuscriptZoom(fitPage, caret) {
   $('zoomIn').onclick = () => change(active().scale + 0.1)
   $('zoomReset').onclick = () => change(1)
 
-  const shortcuts = { '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', '0': 'zoomReset' }
+  const shortcuts: Record<string, string> = { '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', '0': 'zoomReset' }
   document.addEventListener(
     'keydown',
     (event) => {
@@ -85,14 +86,14 @@ export function manuscriptZoom(fitPage, caret) {
   document.addEventListener('wheel', (event) => {
     if (!event.ctrlKey && !event.metaKey) return
     event.preventDefault()
-    if (!active().box.contains(event.target) || !event.deltaY) return
+    if (!active().box.contains(event.target as Node) || !event.deltaY) return
     const delta = event.deltaMode === 0 ? event.deltaY : event.deltaY * 32
     change(active().scale * Math.exp(-delta / 500), { x: event.clientX, y: event.clientY })
   }, { passive: false })
 
   // GdkTouchpadGesturePhase: 0 begins a gesture, 1 updates its cumulative
   // scale. Keep the original target and anchor until the gesture ends.
-  let touchpad
+  let touchpad: { box: HTMLElement; scale: number; point: Point } | null = null
   window.touchpadPinch = (phase, factor, x, y, width) => {
     const { box, scale } = active()
     if (phase === 1 && touchpad?.box === box && !box.hidden && !$('dialog').open)
@@ -105,12 +106,12 @@ export function manuscriptZoom(fitPage, caret) {
     if (box.contains(document.elementFromPoint(point.x, point.y))) touchpad = { box, scale, point }
   }
 
-  let pinch
+  let pinch: { box: HTMLElement; scale: number; distance: number } | null = null
   const stage = $('stage')
   stage.addEventListener('touchstart', (event) => {
     if (event.touches.length !== 2) return
     const { box, scale } = active()
-    if (!Array.from(event.touches).every((touch) => box.contains(touch.target))) return
+    if (!Array.from(event.touches).every((touch) => box.contains(touch.target as Node))) return
     if (event.cancelable) event.preventDefault()
     const { distance } = pinchPoint(event.touches)
     if (distance) pinch = { box, distance, scale }

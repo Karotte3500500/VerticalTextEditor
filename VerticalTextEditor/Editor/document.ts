@@ -1,7 +1,22 @@
-import { createState, serialize } from './model.js'
+import type { Node } from 'prosemirror-model'
+import type { EditorState } from 'prosemirror-state'
+import type { Manuscript, WriteFile } from './contracts.ts'
+import { createState, serialize } from './model.ts'
 
 export class Tab {
-  constructor(path, file, recovered = false) {
+  path: string
+  format: Pick<Manuscript, 'bom' | 'newline'>
+  state: EditorState
+  saved: Node | null
+  writing?: Node | null
+  pending: Promise<void> | null
+  page: number
+  scroll: [number, number]
+  failed: boolean
+  backupTimer?: ReturnType<typeof setTimeout> | null
+  saveTimer?: ReturnType<typeof setTimeout>
+
+  constructor(path: string, file: Manuscript, recovered = false) {
     this.path = path
     this.format = { bom: file.bom, newline: file.newline }
     this.state = createState(file.text)
@@ -20,25 +35,25 @@ export class Tab {
   }
 
   stop() {
-    clearTimeout(this.backupTimer)
+    clearTimeout(this.backupTimer ?? undefined)
     this.backupTimer = null
     clearTimeout(this.saveTimer)
   }
 
-  schedule(call, autosave, save) {
+  schedule(call: WriteFile, autosave: boolean, save: (tab: Tab) => void) {
     clearTimeout(this.saveTimer)
     this.backupTimer ??= setTimeout(() => this.backup(call), 300)
     if (autosave) this.saveTimer = setTimeout(() => save(this), 2200)
   }
 
-  async backup(call) {
-    clearTimeout(this.backupTimer)
+  async backup(call: WriteFile) {
+    clearTimeout(this.backupTimer ?? undefined)
     this.backupTimer = null
     if (this.dirty && this.writing !== this.state.doc)
       await call('backup', { path: this.path, file: this.snapshot() })
   }
 
-  async save(call, changed) {
+  async save(call: WriteFile, changed: () => void) {
     this.stop()
     // Recheck the current revision after any prior save, including an auto-save.
     while (this.pending) await this.pending

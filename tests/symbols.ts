@@ -1,3 +1,4 @@
+import type { Settings } from '../VerticalTextEditor/Editor/contracts.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright-core'
@@ -5,38 +6,39 @@ import { chromium } from 'playwright-core'
 const html = await readFile('VerticalTextEditor/obj/Editor.html', 'utf8')
 const browser = await chromium.launch({ executablePath: process.env.CHROME })
 const page = await browser.newPage({ viewport: { width: 1150, height: 930 } })
-const errors = []
+const errors: string[] = []
 page.on('pageerror', (error) => errors.push(error.message))
-const click = (selector) => page.locator(selector).click()
-const key = (name) => page.keyboard.press(name)
-const ready = (n) =>
+const click = (selector: string) => page.locator(selector).click()
+const key = (name: string) => page.keyboard.press(name)
+const ready = (n: number) =>
   page.waitForFunction((n) =>
-    document.querySelector('#pageNo').textContent.startsWith(n + ' / ') &&
-    document.querySelector('#reader').style.visibility === 'visible', n)
+    document.querySelector('#pageNo')!.textContent!.startsWith(n + ' / ') &&
+    document.querySelector<HTMLElement>('#reader')!.style.visibility === 'visible', n)
 
-async function open(settings, text) {
+async function open(settings: Partial<Settings>, text: string) {
   await page.goto('about:blank')
   await page.setContent(html)
   await page.evaluate(async ({ settings, text }) => {
     window.invokeCSharpAction = (data) => {
       const { op, id, file } = JSON.parse(data)
-      if (op === 'save') window.saved = file.text
+      if (op === 'save') window.savedManuscript = file.text
       const result = op === 'init'
         ? { settings: JSON.stringify(settings), root: { name: '原稿', items: [{ name: '本.txt' }], drafts: [] } }
         : { text }
-      queueMicrotask(() => respond(id, result))
+      queueMicrotask(() => window.respond(id, result))
     }
-    await startEditor()
+    await window.startEditor()
   }, { settings: { theme: 'light', ...settings }, text })
   await click('[title="本.txt"]')
   await page.locator('.ProseMirror p').first().waitFor()
   await page.evaluate(() => document.fonts.ready)
 }
 
-const dashes = [['――', 1, 200, true], ['——', 1, 200, true], ['―—', 1, 200, true]]
+type Stroke = [string, number, number, boolean]
+const dashes: Stroke[] = [['――', 1, 200, true], ['——', 1, 200, true], ['―—', 1, 200, true]]
 
 // Check the full length and thickness, including at a non-integral reader scale.
-async function checkStrokes(root, vertical, expected = [...dashes, ['……', 6, 200, true]]) {
+async function checkStrokes(root: string, vertical: boolean, expected: Stroke[] = [...dashes, ['……', 6, 200, true]]) {
   const png = await page.screenshot()
   const rows = await page.locator(root).evaluate(async (root, { vertical, png, count }) => {
     const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
@@ -44,11 +46,11 @@ async function checkStrokes(root, vertical, expected = [...dashes, ['……', 6,
     const canvas = document.createElement('canvas')
     canvas.width = bitmap.width
     canvas.height = bitmap.height
-    const ctx = canvas.getContext('2d')
+    const ctx = canvas.getContext('2d')!
     ctx.drawImage(bitmap, 0, 0)
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
     return [...root.querySelectorAll('p')].slice(0, count).map((p) => {
-      const span = p.querySelector('.symbols')
+      const span = p.querySelector('.symbols')!
       const box = span.getBoundingClientRect()
       const start = vertical ? box.y : box.x
       const length = vertical ? box.height : box.width
@@ -73,7 +75,7 @@ async function checkStrokes(root, vertical, expected = [...dashes, ['……', 6,
         previous = ink > 0
       }
       const range = document.createRange()
-      range.selectNodeContents(p.firstChild)
+      range.selectNodeContents(p.firstChild!)
       const kana = range.getBoundingClientRect()
       const em = vertical ? kana.height : kana.width
       const center = vertical ? kana.x + kana.width / 2 : kana.y + kana.height / 2
@@ -99,11 +101,11 @@ async function visible() {
     const range = document.createRange()
     let text = ''
     while (walker.nextNode()) {
-      const node = walker.currentNode
+      const node = walker.currentNode as Text
       for (let i = 0; i < node.length; i++) {
         range.setStart(node, i)
         range.setEnd(node, i + 1)
-        const r = [...range.getClientRects()].find((r) => r.width && r.height)
+        const r = [...range.getClientRects()].find((r) => r.width && r.height)!
         if (p.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) text += node.data[i]
       }
     }
@@ -148,11 +150,11 @@ try {
       await key(forward)
       await key(forward)
       // Native horizontal caret movement updates ProseMirror on selectionchange.
-      const selectionChanged = page.evaluate(() => new Promise((resolve, reject) => {
+      const selectionChanged = page.evaluate(() => new Promise<void>((resolve, reject) => {
         const signal = AbortSignal.timeout(5000)
         signal.addEventListener('abort', () => reject(signal.reason))
         function onSelectionChange() {
-          if (getSelection().toString() !== '―') return
+          if (getSelection()!.toString() !== '―') return
           document.removeEventListener('selectionchange', onSelectionChange)
           resolve()
         }
@@ -160,7 +162,7 @@ try {
       }))
       await key('Shift+' + forward)
       await selectionChanged
-      assert.equal(await page.evaluate(() => getSelection().toString()), '―')
+      assert.equal(await page.evaluate(() => getSelection()!.toString()), '―')
       if (run === '――') await checkStrokes('.ProseMirror', vertical)
       const copied = await page.locator('.ProseMirror').evaluate((editor) => {
         const clipboardData = new DataTransfer()
@@ -170,8 +172,8 @@ try {
       assert.equal(copied, '―')
       await key('Backspace')
       await key('Control+s')
-      await page.waitForFunction(() => window.saved)
-      assert.equal(await page.evaluate(() => window.saved), text.replace('あ――い', 'あ―い'))
+      await page.waitForFunction(() => window.savedManuscript)
+      assert.equal(await page.evaluate(() => window.savedManuscript), text.replace('あ――い', 'あ―い'))
       await key('Control+z')
       assert.equal(await page.locator('.ProseMirror p').first().textContent(), 'あ――い')
     }

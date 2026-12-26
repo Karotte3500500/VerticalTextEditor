@@ -1,5 +1,6 @@
+import type { paperBox } from './layout.ts'
 // Measure the laid-out body text. Ruby readings are not separate text lines.
-export function pageBounds(centers, leading, lines, extent) {
+export function pageBounds(centers: number[], leading: number, lines: number, extent: number) {
   const cuts = [0]
   let last = -Infinity,
     count = 0
@@ -13,11 +14,11 @@ export function pageBounds(centers, leading, lines, extent) {
   return cuts
 }
 
-export async function measure(book, vertical, leading, lines, cancelled) {
+export async function measure(book: HTMLElement, vertical: boolean, leading: number, lines: number, cancelled: () => boolean) {
   let bounds = book.getBoundingClientRect()
-  const centers = []
-  const readings = []
-  function add(rect) {
+  const centers: number[] = []
+  const readings: { start: number; end: number }[] = []
+  function add(rect: DOMRect) {
     centers.push(
       vertical ? bounds.right - (rect.left + rect.right) / 2 : (rect.top + rect.bottom) / 2 - bounds.top,
     )
@@ -28,7 +29,7 @@ export async function measure(book, vertical, leading, lines, cancelled) {
   let processed = 0
   while (walker.nextNode()) {
     const node = walker.currentNode
-    const rt = node.parentElement.closest('rt')
+    const rt = node.parentElement!.closest('rt')
     if (rt) {
       for (const rect of rt.getClientRects()) {
         const start = vertical ? bounds.right - rect.right : rect.top - bounds.top
@@ -60,17 +61,17 @@ export async function measure(book, vertical, leading, lines, cancelled) {
 }
 
 // The first page stands alone. Keep the focused index separate from the pair.
-export function pageRange(index, total, spread) {
+export function pageRange(index: number, total: number, spread: boolean) {
   if (!spread || index === 0) return [index, index]
   const first = index % 2 ? index : index - 1
   return [first, Math.min(first + 1, total - 1)]
 }
 
-export function positionPage(viewport, book, paper, pageCuts, index, vertical) {
+export function positionPage(viewport: HTMLElement, book: HTMLElement, paper: ReturnType<typeof paperBox>, pageCuts: number[], index: number, vertical: boolean) {
   const gutterOnRight = vertical === (index % 2 === 0)
-  const sheet = viewport.parentElement
+  const sheet = viewport.parentElement!
   sheet.classList.toggle('leftPage', gutterOnRight)
-  sheet.querySelector('.folio').textContent = index + 1
+  sheet.querySelector('.folio')!.textContent = String(index + 1)
   const left = gutterOnRight ? paper.side : paper.width - paper.side - paper.textWidth
   const text = viewport.style
   text.width = paper.width + 'px'
